@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="280" viewBox="0 0 900 280" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+  <rect width="900" height="280" fill="#fbfbfd"/>
+  <rect x="0.5" y="0.5" width="899" height="279" fill="none" stroke="#e6e8ee"/>
+
+  <!-- 1. host -->
+  <text x="40" y="46" font-size="12" fill="#7a8194" letter-spacing="1.2">HOST</text>
+  <rect x="40" y="58" width="212" height="164" rx="10" fill="#ffffff" stroke="#dfe3ec"/>
+  <text x="60" y="88" font-size="14" font-weight="600" fill="#1f2430">Windows / Linux / macOS</text>
+  <text x="60" y="112" font-size="12.5" fill="#5b6377">controller in SDP mode,</text>
+  <text x="60" y="130" font-size="12.5" fill="#5b6377">hold ⋯ while plugging in</text>
+  <rect x="60" y="146" width="172" height="26" rx="6" fill="#f3f5fa" stroke="#e2e6ef"/>
+  <text x="72" y="164" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#3b4252">SP Blank RT Family</text>
+  <text x="60" y="196" font-size="11.5" fill="#8a91a3">reports capped at 1025 B</text>
+
+  <!-- arrow 1 -->
+  <line x1="256" y1="140" x2="300" y2="140" stroke="#9aa2b6" stroke-width="1.5"/>
+  <path d="M300 140 l-7 -4 v8 z" fill="#9aa2b6"/>
+  <text x="278" y="128" font-size="10.5" fill="#8a91a3" text-anchor="middle">USB filter</text>
+
+  <!-- 2. VM -->
+  <text x="312" y="46" font-size="12" fill="#7a8194" letter-spacing="1.2">VIRTUALBOX</text>
+  <rect x="312" y="58" width="286" height="164" rx="10" fill="#f4f7ff" stroke="#c9d8f7"/>
+  <text x="332" y="86" font-size="14" font-weight="600" fill="#1f2430">Tiny Core Linux 16.2</text>
+  <text x="332" y="104" font-size="11.5" fill="#5b6377">24 MB · boots in ~5 s · hidraw built in</text>
+  <line x1="332" y1="116" x2="578" y2="116" stroke="#dbe4f7"/>
+  <text x="332" y="138" font-size="12" fill="#3b4252">/opt/bootlocal.sh finds</text>
+  <text x="348" y="154" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#2b5fd0">0003:1fc9:0135</text>
+  <text x="332" y="176" font-size="12" fill="#3b4252">writes 2047 B in one report,</text>
+  <text x="332" y="192" font-size="12" fill="#3b4252">then <tspan font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#2b5fd0">poweroff -f</tspan></text>
+  <text x="332" y="212" font-size="11" fill="#8a91a3">serial log → %TEMP%\stadia-unlock\serial.log</text>
+
+  <!-- arrow 2 -->
+  <line x1="602" y1="140" x2="646" y2="140" stroke="#9aa2b6" stroke-width="1.5"/>
+  <path d="M646 140 l-7 -4 v8 z" fill="#9aa2b6"/>
+
+  <!-- 3. result -->
+  <text x="658" y="46" font-size="12" fill="#7a8194" letter-spacing="1.2">RESULT</text>
+  <rect x="658" y="58" width="202" height="164" rx="10" fill="#ffffff" stroke="#dfe3ec"/>
+  <text x="678" y="88" font-size="14" font-weight="600" fill="#1f2430">HAB open</text>
+  <text x="678" y="110" font-size="12.5" fill="#5b6377">FIELD_RETURN pushed,</text>
+  <text x="678" y="128" font-size="12.5" fill="#5b6377">unsigned images boot</text>
+  <rect x="678" y="144" width="162" height="26" rx="6" fill="#eefaf1" stroke="#ccecd8"/>
+  <text x="690" y="162" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#1c7a4a">FR Blank RT Family</text>
+  <text x="678" y="194" font-size="11.5" fill="#c0392b">one-way · cannot be reset</text>
+
+  <!-- footer note -->
+  <text x="40" y="252" font-size="11.5" fill="#8a91a3">one run per controller · ~12 s · VirtualBox installs once</text>
+</svg>

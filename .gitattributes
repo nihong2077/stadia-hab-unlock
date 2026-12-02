@@ -1,0 +1,10 @@
+* text=auto eol=lf
+
+# Windows launcher must keep CRLF: cmd.exe mis-parses LF-only batch files.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary payload and images.
+*.bin binary
+*.iso binary
+*.png binary

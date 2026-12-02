@@ -1,0 +1,13 @@
+# build artifacts
+dist/
+build/CorePure64-*.iso
+smoke-serial.log
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+
+# editors / os
+.DS_Store
+Thumbs.db
