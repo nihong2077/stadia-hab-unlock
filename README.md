@@ -38,7 +38,7 @@ VirtualBox 交付、guest 里出现 `hidraw0`、串口输出 `written to hidraw0
    里面已经带了 `unlock.iso`。或者自己构建（见下）。
 3. 双击 `unlock.bat`，然后照着屏幕做它要求的两件事：
    - **按住三个点（⋯，左侧那颗 Options）** 插上 USB-C，直到它说找到设备；
-   - 如果它提示有第三方 USB 过滤驱动（火绒等），按屏幕写的把那个功能关掉。
+   - 如果它提示有第三方 USB 过滤驱动，按屏幕写的把那个安全软件功能关掉。
 
 其余全是自动的：找 VirtualBox、等设备、判断是不是被安全软件拦住、开虚拟机、写完
 关机、报告结果、清理虚拟机。**已经解锁过的手柄它会直接告诉你"没什么可做的"然后退出**，
@@ -158,7 +158,7 @@ docs/                    设计说明、Windows HID 那堵墙、排错
 |---|---|
 | `no 1fc9:0135 device` | 没进 SDP 模式。**按住 ⋯** 再插线，确认设备名是 `SP Blank RT Family`。 |
 | 卡在启动、日志一行都没有 | VirtualBox 没抢到设备：别经过 USB Hub，关掉其他会抓 USB 的软件。 |
-| 日志停在 `[unlock] start`，guest 里没有设备 | **先查安全软件**。火绒 / 360 这类会往 USB 设备类挂过滤驱动（火绒是 `hrdevmon`），VBox 拿不到设备，`list usbhost` 里这台连 `Product:` 行都没有。关掉火绒「设置 → 访问控制 → 设备管控」，**拔插一次**再跑。见 [docs/troubleshooting.md](docs/troubleshooting.md)。 |
+| 日志停在 `[unlock] start`，guest 里没有设备 | **先查安全软件**。杀毒 / 终端防护这类软件会往 USB 设备类挂过滤驱动（UpperFilters），VBox 拿不到设备，`list usbhost` 里这台连 `Product:` 行都没有。在安全软件里关掉「设备管控 / USB 设备监控」，**拔插一次**再跑。见 [docs/troubleshooting.md](docs/troubleshooting.md)。 |
 | 排除了安全软件还是不行 | 宿主机 USB 通道问题：有些机器上 VBox 挂不上 high-speed 设备（装扩展包也一样）。换机箱后面板直连的口、换根线再试。 |
 | `written to hidraw0` 但还是 `SP Blank` | 载荷进去了但熔丝没烧断。重新进 SDP 再跑一次；对照哈希确认 `payload.bin` 没被改。 |
 | 虚拟机起不来 | VirtualBox 版本太老或没开嵌套虚拟化。先跑 `--dry-run`，日志在 `%TEMP%\stadia-unlock\serial.log`。 |
@@ -219,8 +219,8 @@ and the fuse is irreversible). Everything that tripped us up is in
 3. Double-click `unlock.bat` and do the two things it asks you to:
    - hold **Options (⋯, the three dots on the left)** while plugging the
      controller in, until it says it found the device;
-   - if it warns about a third-party USB filter driver (Huorong, 360…), turn
-     that feature off as described on screen.
+   - if it warns about a third-party USB filter driver, turn that security
+     software feature off as described on screen.
 
 Everything else is automatic: finding VirtualBox, waiting for the device,
 detecting whether a security suite is blocking it, booting the VM, reporting
@@ -348,7 +348,7 @@ docs/                    design notes, the Windows-HID writeup, troubleshooting
 |---|---|
 | `no 1fc9:0135 device` | Not in SDP mode. Hold **⋯** while plugging in; check for `SP Blank RT Family`. |
 | stuck at "booting", no log lines | VirtualBox never got the USB device — another USB grabber (phone tools, VM software) or a hub in between. |
-| log stops after `[unlock] start` | **Check your antivirus first.** Security suites (Huorong/火绒, 360) install an upper filter on the USB device class — Huorong's is `hrdevmon` — so VirtualBox can never detach the controller; `list usbhost` will not even show a `Product:` line for it. Turn off device control (Huorong: 设置 → 访问控制 → 设备管控), **unplug and replug**, then retry. See [docs/troubleshooting.md](docs/troubleshooting.md). |
+| log stops after `[unlock] start` | **Check your security software first.** Antivirus / endpoint protection installs an upper filter on the USB device class, so VirtualBox can never detach the controller; `list usbhost` will not even show a `Product:` line for it. Turn off its device-control / USB monitoring feature, **unplug and replug**, then retry. See [docs/troubleshooting.md](docs/troubleshooting.md). |
 | still nothing after that | Host USB trouble: on some machines VirtualBox cannot attach high-speed devices at all (Extension Pack does not help). Try a port directly on the motherboard, or another cable. |
 | `written to hidraw0` but still `SP Blank` | Payload accepted, fuse did not blow. Re-enter SDP mode and run again; check `payload.bin` against the hash above. |
 | VM will not start | VirtualBox too old, or nested virtualization off. Try `--dry-run` and read `%TEMP%\stadia-unlock\serial.log`. |

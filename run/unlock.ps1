@@ -160,12 +160,11 @@ if ($suspicious.Count -gt 0) {
     Say '      VirtualBox cannot detach the controller while that driver is active.' 'Gray'
     Say '      Symptom: list usbhost shows the device with NO "Product:" line, and the' 'Gray'
     Say '      guest never sees it.' 'Gray'
-    if ($suspicious -contains 'hrdevmon') {
-        Say ''
-        Say '      This is Huorong (火绒). Turn off:' 'White'
-        Say '        设置 -> 访问控制 -> 设备管控' 'White'
-        Say '      Exiting the tray icon is NOT enough - the kernel driver keeps running.' 'Gray'
-    }
+    Say ''
+    Say '      Usually this belongs to your antivirus / endpoint protection. Look for a' 'Gray'
+    Say '      "device control" or "USB device monitoring" switch, or add 1FC9:0135 to' 'Gray'
+    Say '      its trusted-device list. Exiting the tray icon is NOT enough - the kernel' 'Gray'
+    Say '      driver keeps running.' 'Gray'
     Say ''
     try {
         Read-Host '      Press Enter once it is off (or Enter to try anyway)' | Out-Null

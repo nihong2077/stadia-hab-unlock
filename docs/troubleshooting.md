@@ -29,38 +29,40 @@ Three tell-tale signs, all from the same cause:
 - `VBoxSVC.log` (in `%USERPROFILE%\.VirtualBox\`) contains
   `state 'CapturingForVM[Detach]'`.
 
-#### Cause: an antivirus USB filter driver
+#### Cause: a USB filter driver from security software
 
-Security suites register an **upper filter driver on the whole USB device class**
-and inspect every device as it is attached. VirtualBox asks that driver to
-release the device, the request never completes, and the capture hangs in
-`CapturingForVM[Detach]` forever.
+Antivirus / endpoint protection products register an **upper filter driver on the
+whole USB device class** and inspect every device as it is attached. VirtualBox
+asks that driver to release the device, the request never completes, and the
+capture hangs in `CapturingForVM[Detach]` forever.
 
-Confirmed on a machine with **Huorong (火绒) 6.0**:
-
-```
-HKLM\SYSTEM\CurrentControlSet\Control\Class\{36fc9e60-c465-11cf-8056-444553540000}
-  UpperFilters = hrdevmon          # "Huorong Internet Security Devmon Kext"
-```
-
-Check yours with:
+The driver name differs per product, so look for anything unexpected in the USB
+class filters:
 
 ```powershell
 $k = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{36fc9e60-c465-11cf-8056-444553540000}'
 (Get-ItemProperty $k).UpperFilters
-Get-CimInstance Win32_SystemDriver | Where-Object Name -eq 'hrdevmon' |
+```
+
+A clean Windows machine usually has nothing there (or only `usbstor`). Anything
+else is a device monitor belonging to a security product — names containing
+`devmon` or `usbflt` are the usual pattern. Confirm it is loaded:
+
+```powershell
+Get-CimInstance Win32_SystemDriver |
+  Where-Object { $_.Name -like '*devmon*' } |
   Select-Object Name, State, StartMode
 ```
 
-`usbipd` users see it too, as `Unknown USB filter 'hrdevmon' may be
-incompatible with this software`. **Exit the tray icon is not enough** — the
+`usbipd` reports the same thing as `Unknown USB filter '<name>' may be
+incompatible with this software`. **Exiting the tray icon is not enough** — the
 kernel driver stays loaded (`State: Running`) and keeps blocking the detach.
 
 Fix, in this order:
 
-1. In the security suite, turn off the **device control / USB device monitoring**
-   feature (Huorong: 设置 → 访问控制 → 设备管控). No reboot needed; the filter
-   stops vetoing immediately.
+1. In the security software, turn off its **device control / USB device
+   monitoring** feature, or add `1FC9:0135` to its trusted-device list. No reboot
+   needed; the filter stops vetoing immediately.
 2. **Unplug and replug the controller** while holding ⋯. This makes
    `VBoxUSBMon` throw away the stale device object that is still stuck in
    `CapturingForVM`.
@@ -77,10 +79,10 @@ Address:            \\?\usb#vid_80ee&pid_cafe#...   <- VBox's virtual ID, i.e. d
 
 and the serial log reaches `see hidraw0 HID_ID=0003:00001FC9:00000135`.
 
-If the driver cannot be turned off, disable it and reboot:
+If the feature cannot be turned off, stop the driver loading and reboot:
 
 ```powershell
-sc.exe config hrdevmon start= disabled      # admin; re-enable with start= boot
+sc.exe config <driver-name> start= disabled     # admin; back to start= boot
 ```
 
 #### If no security software is involved

@@ -3,9 +3,8 @@
 # Windows launcher must keep CRLF: cmd.exe mis-parses LF-only batch files.
 *.bat text eol=crlf
 *.cmd text eol=crlf
-# PowerShell: leave the bytes alone. The file carries a UTF-8 BOM on purpose
-# (without it Windows PowerShell 5.1 reads the Chinese prompts as ANSI and
-# garbles them), and it is already CRLF.
+# PowerShell: leave the bytes alone. The file keeps a UTF-8 BOM so Windows
+# PowerShell 5.1 decodes it correctly, and it is already CRLF.
 *.ps1 -text
 
 # Binary payload and images.
