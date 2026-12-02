@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 556 500" width="556" height="500" role="img" aria-label="Stadia controller: hold the Options button while plugging the USB-C cable in">
+  <style>
+    .art-shell{fill:#fff;stroke:#1a6ef5;stroke-width:2.2;stroke-linejoin:round}
+    .art-btn{fill:#eef4fe;stroke:#a9c6f8;stroke-width:1.8}
+    .art-socket{fill:#f4f7fc;stroke:#c6dbfd;stroke-width:2}
+    .art-knob{fill:#fff;stroke:#9dbdf5;stroke-width:2}
+    .art-guide{fill:#fff;stroke:#9dbdf5;stroke-width:2}
+    .art-mini{fill:#fff;stroke:#c9d2dd;stroke-width:2}
+    .art-mini-ink{fill:none;stroke:#8c98a6;stroke-width:1.8;stroke-linecap:round}
+    .art-hot{fill:#1a6ef5;stroke:#0b52c4;stroke-width:2}
+    .art-hot-ink{fill:#fff}
+    .art-port{fill:#eaf1fe;stroke:#1a6ef5;stroke-width:2.4}
+    .art-cable{fill:none;stroke:#9aa6b4;stroke-width:2.4;stroke-dasharray:6 6;stroke-linecap:round}
+    .art-plug{fill:#fff;stroke:#9aa6b4;stroke-width:2.2}
+    .art-arrow{fill:none;stroke:#1a6ef5;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+    .art-pulse{fill:none;stroke:#1a6ef5;stroke-width:2;stroke-dasharray:5 6;opacity:.6}
+  </style>
+
+  <rect x="0" y="0" width="556" height="500" fill="#ffffff"/>
+  <circle cx="278" cy="290" r="196" fill="#eaf1fe" opacity=".5"/>
+
+  <g transform="translate(0,84)">
+    <!-- USB-C port on the top edge, cable coming down into it -->
+    <rect class="art-port" x="256" y="8" width="44" height="16" rx="8"/>
+    <path class="art-cable" d="M294 -44h34c28 0 46-18 46-40"/>
+    <rect class="art-plug" x="262" y="-54" width="32" height="20" rx="6"/>
+    <path class="art-arrow" d="M278 -28v16"/>
+    <path class="art-arrow" d="M271 -16l7 8 7-8"/>
+
+    <path class="art-shell" d="M98,28 C160,25 392,25 455,28 C490,32 511,60 524,111 C540,163 553,245 552,318 C551,349 533,372 506,371 C474,370 450,347 425,303 C405,267 391,251 366,250 L188,250 C164,250 148,267 129,303 C104,347 80,370 48,371 C20,372 3,349 2,318 C1,245 15,164 31,111 C45,60 64,32 98,28 Z"/>
+    <path class="art-btn" d="M70,53 Q82,28 101,28 L170,28 L170,46 Q121,41 70,53 Z"/>
+    <path class="art-btn" d="M386,28 L454,28 Q474,28 486,53 Q436,41 386,46 Z"/>
+    <path class="art-btn" d="M114,77 Q114,68 127,68 Q140,68 140,77 L140,100 L127,113 L114,100 Z"/>
+    <path class="art-btn" d="M127,113 L140,126 L140,148 Q140,159 127,159 Q114,159 114,148 L114,126 Z"/>
+    <path class="art-btn" d="M127,113 L114,126 L92,126 Q81,126 81,113 Q81,99 92,99 L114,99 Z"/>
+    <path class="art-btn" d="M127,113 L140,99 L160,99 Q173,99 173,113 Q173,126 160,126 L140,126 Z"/>
+    <circle class="art-btn" cx="434" cy="150" r="18"/>
+    <circle class="art-btn" cx="469" cy="115" r="18"/>
+    <circle class="art-btn" cx="399" cy="115" r="18"/>
+    <circle class="art-btn" cx="434" cy="80" r="18"/>
+    <circle class="art-socket" cx="196" cy="197" r="34"/>
+    <circle class="art-socket" cx="359" cy="197" r="34"/>
+    <circle class="art-knob" cx="196" cy="197" r="16"/>
+    <circle class="art-knob" cx="359" cy="197" r="16"/>
+    <circle class="art-guide" cx="278" cy="197" r="20"/>
+
+    <!-- Options (three dots, left) is the one to hold. The ≡ key next to it is not. -->
+    <circle class="art-pulse" cx="232" cy="100" r="30"/>
+    <circle class="art-pulse" cx="232" cy="100" r="40" opacity=".5"/>
+    <circle class="art-hot" cx="232" cy="100" r="17"/>
+    <circle class="art-hot-ink" cx="225" cy="100" r="2.6"/>
+    <circle class="art-hot-ink" cx="232" cy="100" r="2.6"/>
+    <circle class="art-hot-ink" cx="239" cy="100" r="2.6"/>
+    <circle class="art-mini" cx="324" cy="100" r="17"/>
+    <path class="art-mini-ink" d="M316 93.5h16M316 100h16M316 106.5h16"/>
+
+    <circle class="art-mini" cx="233" cy="150" r="12"/>
+    <path class="art-mini-ink" d="M233 146v8" opacity=".5"/>
+    <rect class="art-mini" x="311" y="139" width="21" height="21" rx="5"/>
+  </g>
+</svg>
