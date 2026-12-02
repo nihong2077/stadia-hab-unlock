@@ -1,12 +1,9 @@
 ﻿<#
-    One-click launcher for stadia-hab-unlock.
+    stadia-hab-unlock — 启动器 / launcher
 
-    It finds VirtualBox and the image, waits for the controller to appear in
-    SDP mode, warns about the antivirus USB filter that makes VirtualBox hang,
-    boots the throwaway VM, reports the result and always cleans up.
-
-    You still have to do one physical thing: hold the Options button (the three
-    dots on the left) while plugging the controller in. Nothing can fake that.
+    检查环境、等待手柄进入 SDP 模式、启动一次性虚拟机写入载荷、报告结果并清理。
+    Checks the environment, waits for the controller in SDP mode, boots a
+    throwaway VM to write the payload, reports the result and cleans up.
 #>
 [CmdletBinding()]
 param(
@@ -16,26 +13,62 @@ param(
     [string]$VBoxManagePath
 )
 
-# Native tools write to stderr all the time; only cmdlets that opt in (-ErrorAction
-# Stop) should be able to abort the run.
+# Native tools write to stderr constantly; only cmdlets that opt in
+# (-ErrorAction Stop) should be able to abort the run.
 $ErrorActionPreference = 'Continue'
 
-$VM      = 'stadia-hab-unlock'
-$USBKEY  = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{36fc9e60-c465-11cf-8056-444553540000}'
-$DEFAULT_FILTERS = @('usbstor', 'usbccgp', 'UASPStor', 'usbhub', 'usbhub3')
+$VM     = 'stadia-hab-unlock'
+$USBKEY = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{36fc9e60-c465-11cf-8056-444553540000}'
+$BENIGN = @('usbstor', 'usbccgp', 'UASPStor', 'usbhub', 'usbhub3')
+$RULE   = ([string][char]0x2500) * 66
 
-function Say([string]$Text, [string]$Color = 'Gray') {
-    if ([string]::IsNullOrEmpty($Text)) {
-        Write-Host ''
-    } else {
-        Write-Host $Text -ForegroundColor $Color
-    }
+# Dry runs skip the "wait for the controller" stage, so the step count differs.
+if ($DryRun) {
+    $N1 = '1 / 3'; $N3 = '2 / 3'; $N4 = '3 / 3'
+} else {
+    $N1 = '1 / 4'; $N3 = '3 / 4'; $N4 = '4 / 4'
 }
 
-function Fail([string]$Text) {
-    Say "[x] $Text" 'Red'
+# ------------------------------------------------------------------ output ---
+function Rule { Write-Host $RULE -ForegroundColor DarkGray }
+
+function Pair([string]$zh, [string]$en, [string]$indent = '  ', [string]$color = 'Gray') {
+    Write-Host ($indent + $zh) -ForegroundColor $color
+    Write-Host ($indent + $en) -ForegroundColor DarkGray
 }
 
+function Section([string]$zh, [string]$en) {
+    Write-Host ''
+    Write-Host ('  ' + $zh) -ForegroundColor Cyan
+    Write-Host ('  ' + $en) -ForegroundColor DarkCyan
+}
+
+function Info([string]$label, [string]$value) {
+    Write-Host ('    ' + $label + '  ') -NoNewline -ForegroundColor Gray
+    Write-Host $value -ForegroundColor DarkGray
+}
+
+function OK([string]$zh, [string]$en) {
+    Write-Host ('    [ok] ' + $zh) -ForegroundColor Green
+    Write-Host ('         ' + $en) -ForegroundColor DarkGray
+}
+
+function Warn([string]$zh, [string]$en) {
+    Write-Host ('    [!!] ' + $zh) -ForegroundColor Yellow
+    Write-Host ('         ' + $en) -ForegroundColor DarkGray
+}
+
+function Err([string]$zh, [string]$en) {
+    Write-Host ('    [xx] ' + $zh) -ForegroundColor Red
+    Write-Host ('         ' + $en) -ForegroundColor DarkGray
+}
+
+function Note([string]$zh, [string]$en) {
+    Write-Host ('         ' + $zh) -ForegroundColor DarkGray
+    Write-Host ('         ' + $en) -ForegroundColor DarkGray
+}
+
+# ------------------------------------------------------------- environment ---
 function Find-VBoxManage {
     if ($VBoxManagePath -and (Test-Path $VBoxManagePath)) { return $VBoxManagePath }
     $cands = @(
@@ -102,9 +135,7 @@ function Get-ControllerState {
             if ($name) { $state = 'OK' }
             $dev = 'SP'
             if ($name -match 'FR\s*Blank') { $dev = 'FR' }
-            $addr = ''
-            if ($b -match 'Address:\s+(.+?)\s*$') { $addr = $Matches[1].Trim() }
-            return @{ State = $state; Name = $name; Dev = $dev; Address = $addr }
+            return @{ State = $state; Name = $name; Dev = $dev }
         }
     }
     return @{ State = 'NONE' }
@@ -117,136 +148,154 @@ function Remove-OurVM {
     & $VBox unregistervm $VM --delete 2>$null | Out-Null
 }
 
-# ---------------------------------------------------------------- preamble ---
-Say ''
-Say '  Stadia HAB unlock  ' 'White'
-Say '  -----------------  ' 'DarkGray'
-Say ''
-if ($DryRun) { Say '  mode: DRY RUN (boots the VM, does not touch the controller)' 'Yellow' }
+# ------------------------------------------------------------------ header ---
+Write-Host ''
+Rule
+Write-Host '  STADIA HAB 解锁' -ForegroundColor White
+Write-Host '  STADIA HAB UNLOCK' -ForegroundColor DarkGray
+Rule
+Write-Host '  Google Stadia 手柄 · NXP 安全启动' -ForegroundColor DarkGray
+Write-Host '  Google Stadia controller · NXP secure boot' -ForegroundColor DarkGray
+if ($DryRun) {
+    Write-Host ''
+    Warn '演练模式：只启动虚拟机，不接管设备' 'DRY RUN: boot the VM, never touch the controller'
+}
+
+# ------------------------------------------------------------- step 1 / 4 ---
+Section ($N1 + '   环境检查') 'Environment'
 
 $vbox = Find-VBoxManage
 if (-not $vbox) {
-    Fail 'VirtualBox was not found.'
-    Say '    Install it from https://www.virtualbox.org/wiki/Downloads and run this again.' 'Gray'
+    Err '没有找到 VirtualBox' 'VirtualBox was not found.'
+    Note '请先从 https://www.virtualbox.org 安装 7.x，再运行本程序' `
+         'Install VirtualBox 7.x from https://www.virtualbox.org, then run this again.'
+    Write-Host ''
     exit 2
 }
-Say "  VirtualBox : $vbox" 'DarkGray'
+Info 'VirtualBox' $vbox
 
 if (-not $IsoPath) { $IsoPath = Find-Image 'unlock.iso' }
 if (-not $IsoPath -or -not (Test-Path $IsoPath)) {
-    Fail 'unlock.iso was not found.'
-    Say '    Put unlock.iso next to this script, or in the dist\ folder above it.' 'Gray'
-    Say '    Download it from the Releases page, or build it: python build\build_iso.py' 'Gray'
+    Err '没有找到 unlock.iso' 'unlock.iso was not found.'
+    Note '把它放在本程序同一目录，或上一层的 dist\ 目录' `
+         'Put it next to this script, or in the dist\ folder above it.'
+    Note '也可以从 Releases 页面下载，或自行构建：python build\build_iso.py' `
+         'Or download it from Releases / build it: python build\build_iso.py'
+    Write-Host ''
     exit 2
 }
-Say "  image      : $IsoPath" 'DarkGray'
+$isoSize = [math]::Round((Get-Item $IsoPath).Length / 1MB, 1)
+Info '镜像 image' ("{0}  ({1} MB)" -f $IsoPath, $isoSize)
 
 $log = Join-Path $env:TEMP 'stadia-unlock.log'
 if (Test-Path $log) { Remove-Item $log -Force }
 
-# ------------------------------------------------------- blocker detection ---
-# Only matters when a device is actually being passed through.
-$filters = @()
+# USB class filters are only relevant when a device is actually passed through.
 $suspicious = @()
 if (-not $DryRun) {
-    $filters = Get-UsbClassFilters
-    $suspicious = @($filters | Where-Object { $_ -and ($DEFAULT_FILTERS -notcontains $_) })
-}
-if ($suspicious.Count -gt 0) {
-    Say ''
-    Say '  [!] A third-party USB filter driver is installed:' 'Yellow'
-    Say ("      " + ($suspicious -join ', ')) 'Yellow'
-    Say ''
-    Say '      VirtualBox cannot detach the controller while that driver is active.' 'Gray'
-    Say '      Symptom: list usbhost shows the device with NO "Product:" line, and the' 'Gray'
-    Say '      guest never sees it.' 'Gray'
-    Say ''
-    Say '      Usually this belongs to your antivirus / endpoint protection. Look for a' 'Gray'
-    Say '      "device control" or "USB device monitoring" switch, or add 1FC9:0135 to' 'Gray'
-    Say '      its trusted-device list. Exiting the tray icon is NOT enough - the kernel' 'Gray'
-    Say '      driver keeps running.' 'Gray'
-    Say ''
-    try {
-        Read-Host '      Press Enter once it is off (or Enter to try anyway)' | Out-Null
-    } catch {
-        Say '      (no console to ask on: continuing anyway)' 'DarkGray'
-    }
-    Say ''
+    $suspicious = @(Get-UsbClassFilters | Where-Object { $_ -and ($BENIGN -notcontains $_) })
 }
 
-# ------------------------------------------------------------- wait device ---
+if ($suspicious.Count -gt 0) {
+    Write-Host ''
+    Warn '检测到第三方 USB 过滤驱动' 'A third-party USB filter driver is installed'
+    Info '驱动 driver' ($suspicious -join ', ')
+    Note '它会在 VirtualBox 接管设备时阻止交接，导致虚拟机里看不到手柄' `
+         'It blocks VirtualBox from detaching the device, so the guest never sees it.'
+    Note '特征：设备列表里这台没有 Product 行' `
+         'Symptom: this device has no "Product:" line in list usbhost.'
+    Note '请在杀毒软件里关闭「设备管控 / USB 设备监控」，或把 1FC9:0135 加入信任' `
+         'Turn off "device control / USB monitoring" in your antivirus, or trust 1FC9:0135.'
+    Note '仅退出托盘图标无效，内核驱动仍在运行' `
+         'Exiting the tray icon is not enough - the kernel driver keeps running.'
+    Write-Host ''
+    Write-Host '         ' -NoNewline
+    Write-Host '处理后按回车继续 / press Enter once done: ' -NoNewline -ForegroundColor Gray
+    try { Read-Host | Out-Null } catch { Write-Host '' }
+} else {
+    OK '环境就绪' 'environment ready'
+}
+
+# ------------------------------------------------------------- step 2 / 4 ---
 if (-not $DryRun) {
-    Say '  Waiting for the controller...' 'Cyan'
-    Say '  >> Hold the Options button (the three dots on the left) and plug the' 'White'
-    Say '     USB cable in now. Keep holding until Windows sees the device.' 'White'
-    Say ''
+    Section '2 / 4   等待设备' 'Waiting for the controller'
+    Pair '请按住 ⋯（手柄左侧三个点），再插入 USB-C 线' `
+         'Hold ⋯ (the three dots on the left) while plugging the cable in' '    ' 'White'
+    Write-Host ''
 
     $deadline = (Get-Date).AddSeconds($Wait)
     $tick = 0
-    $lastState = ''
     $blockedSince = $null
     $state = @{ State = 'NONE' }
 
     while ((Get-Date) -lt $deadline) {
         $state = Get-ControllerState $vbox
-
         if ($state.State -eq 'OK') { break }
 
         if ($state.State -eq 'BLOCKED') {
             if ($null -eq $blockedSince) {
-                Say ''
-                Say '  [~] The device is plugged in but VirtualBox cannot read its descriptors.' 'Yellow'
-                Say '      That is the antivirus filter problem, not the controller.' 'Gray'
-                Say '      Turn it off, then UNPLUG and REPLUG. Waiting 30s in case you are' 'Gray'
-                Say '      doing that right now...' 'Gray'
-                Say ''
+                Warn '设备已插入，但 VirtualBox 读不到它的描述符' `
+                     'The device is plugged in, but VirtualBox cannot read its descriptors'
+                Note '这通常是杀毒软件拦住了，不是手柄的问题' `
+                     'Usually the antivirus, not the controller.'
+                Note '请关闭该功能后拔出重插；此处再等 30 秒' `
+                     'Turn it off, then unplug and replug. Waiting 30s.'
+                Write-Host ''
                 $blockedSince = Get-Date
             } elseif (((Get-Date) - $blockedSince).TotalSeconds -gt 30) {
-                # It will not fix itself; do not sit here for another two minutes.
                 break
             }
         } else {
             $blockedSince = $null
             if (($tick % 20) -eq 0) {
                 $left = [int]($deadline - (Get-Date)).TotalSeconds
-                Say ("      ... still waiting ({0}s left)" -f $left) 'DarkGray'
+                Write-Host ("         等待中 / waiting ... {0}s" -f $left) -ForegroundColor DarkGray
             }
         }
 
-        $lastState = $state.State
         $tick++
         Start-Sleep -Milliseconds 1500
     }
 
     if ($state.State -ne 'OK') {
-        Say ''
+        Write-Host ''
         if ($state.State -eq 'BLOCKED') {
-            Fail 'The controller is there, but VirtualBox cannot open it.'
-            Say '    Almost always a security suite holding the USB device class.' 'Gray'
+            Err '设备在位，但 VirtualBox 无法接管' 'The controller is there, but VirtualBox cannot open it'
+            Note '先关闭杀毒软件的设备管控，再拔出重插' `
+                 'Turn off the antivirus device control, then unplug and replug.'
         } else {
-            Fail 'No 1fc9:0135 device appeared.'
-            Say '    Hold the Options button (three dots) while plugging in, not after.' 'Gray'
-            Say '    Check Windows Device Manager for "SP Blank RT Family".' 'Gray'
+            Err '没有出现 1FC9:0135 设备' 'No 1fc9:0135 device appeared'
+            Note '要在插入的瞬间按住 ⋯，而不是插好之后再按' `
+                 'Hold ⋯ while plugging in, not after the cable is already in.'
+            Note '设备管理器里应显示 SP Blank RT Family' `
+                 'Device Manager should list "SP Blank RT Family".'
         }
-        Say '    Nothing was written; the fuse is untouched.' 'Gray'
+        Note '未写入任何数据，熔丝未被改动' 'Nothing was written; the fuse is untouched.'
+        Write-Host ''
         exit 1
     }
 
     if ($state.Dev -eq 'FR') {
-        Say ''
-        Say ("  [ok] this controller is already unlocked ({0})." -f $state.Name) 'Green'
-        Say '       The FIELD_RETURN fuse is one-way - there is nothing left to do here.' 'Gray'
-        Say '       No VM was started, nothing was written.' 'Gray'
+        OK ('设备已解锁：' + $state.Name) ('already unlocked: ' + $state.Name)
+        Note 'FIELD_RETURN 熔丝不可逆，没有可做的操作' `
+             'The FIELD_RETURN fuse is one-way; there is nothing left to do.'
+        Note '未启动虚拟机，未写入任何数据' 'No VM was started, nothing was written.'
+        Write-Host ''
         exit 0
     }
 
-    Say ''
-    Say ("  [ok] found it: {0}" -f $state.Name) 'Green'
-    Say ''
+    OK ('已找到设备：' + $state.Name) ('found: ' + $state.Name)
+    Info '模式 mode' 'SDP (1FC9:0135)'
 }
 
-# ---------------------------------------------------------------- run a VM ---
-Say '  Booting the VM (it writes the payload and powers itself off)...' 'Cyan'
+# ------------------------------------------------------------- step 3 / 4 ---
+if ($DryRun) {
+    Section ($N3 + '   运行虚拟机（演练）') 'Running the VM (dry run)'
+} else {
+    Section ($N3 + '   运行虚拟机') 'Running the VM'
+}
+
+Pair '写入完成后虚拟机会自动关机' 'The VM writes the payload, then powers itself off' '    ' 'Gray'
 
 Remove-OurVM $vbox
 
@@ -260,15 +309,20 @@ $steps = @(
     @('storageattach', $VM, '--storagectl', 'IDE', '--port', '1', '--device', '0',
       '--type', 'dvddrive', '--medium', $IsoPath)
 )
+$failed = $null
 foreach ($s in $steps) {
     & $vbox @s 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        Fail ("VBoxManage failed: " + ($s -join ' '))
-        Remove-OurVM $vbox
-        exit 3
-    }
+    if ($LASTEXITCODE -ne 0) { $failed = ($s -join ' '); break }
 }
-# USB 2.0 needs the Extension Pack and is not required; ignore failures here.
+if ($failed) {
+    Err '创建虚拟机失败' 'VBoxManage could not create the VM'
+    Note $failed $failed
+    Remove-OurVM $vbox
+    Write-Host ''
+    exit 3
+}
+
+# USB 2.0 needs the Extension Pack and is not required here.
 & $vbox modifyvm $VM --usbehci on 2>&1 | Out-Null
 if (-not $DryRun) {
     & $vbox usbfilter add 0 --target $VM --name 'NXP SDP' --vendorid 1FC9 --productid 0135 2>&1 | Out-Null
@@ -276,13 +330,13 @@ if (-not $DryRun) {
 
 & $vbox startvm $VM --type headless 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) {
-    Fail 'VirtualBox refused to start the VM.'
+    Err '虚拟机启动失败' 'VirtualBox refused to start the VM'
     Remove-OurVM $vbox
+    Write-Host ''
     exit 3
 }
 
 $started = Get-Date
-$seen = $false
 while ($true) {
     $running = & $vbox list runningvms 2>$null | Select-String -SimpleMatch $VM
     if ($DryRun) {
@@ -290,7 +344,7 @@ while ($true) {
     }
     if (-not $running) { break }
     if (((Get-Date) - $started).TotalSeconds -gt 240) {
-        Say '  [!] still running after 240s, forcing it off' 'Yellow'
+        Warn '超过 240 秒仍未结束，强制关闭' 'Still running after 240s, forcing it off'
         break
     }
     Start-Sleep -Milliseconds 1200
@@ -298,48 +352,58 @@ while ($true) {
 
 Remove-OurVM $vbox
 
-# ------------------------------------------------------------------ report ---
-Say ''
-Say '  ---- what happened inside the VM ----' 'DarkGray'
+# ------------------------------------------------------------- step 4 / 4 ---
+Write-Host ''
+Write-Host '    虚拟机串口输出 / serial output from the guest' -ForegroundColor DarkGray
+
 $logText = ''
 if (Test-Path $log) {
     $logText = (Get-Content $log -Raw) -replace "`r", ''
-    foreach ($line in ($logText -split "`n")) {
-        if ($line -match '\[unlock\]') { Say ("  " + $line.Trim()) 'Gray' }
+    $lines = @($logText -split "`n" | Where-Object { $_ -match '\[unlock\]' })
+    if ($lines.Count -gt 0) {
+        foreach ($line in $lines) { Write-Host ('      ' + $line.Trim()) -ForegroundColor DarkGray }
+    } else {
+        Write-Host '      (没有任何输出 / no output)' -ForegroundColor DarkGray
     }
 } else {
-    Say '  (no serial output at all - the VM never booted)' 'Yellow'
+    Write-Host '      (没有任何输出 / no output)' -ForegroundColor DarkGray
 }
-Say '  -------------------------------------' 'DarkGray'
-Say ''
+
+Section ($N4 + '   结果') 'Result'
 
 if ($DryRun) {
     if ($logText -match '\[unlock\] start') {
-        Say '  [ok] dry run: the image booted and started the unlock script.' 'Green'
-        Say '       Nothing was written to any device.' 'Gray'
+        OK '演练通过：镜像正常启动并进入解锁脚本' 'dry run passed: the image booted and started the script'
+        Note '未写入任何设备' 'Nothing was written to any device.'
+        Write-Host ''
         exit 0
     }
-    Fail 'The VM booted but never reached the unlock script.'
+    Err '虚拟机能启动，但没有进入解锁脚本' 'The VM booted but never reached the unlock script'
+    Write-Host ''
     exit 1
 }
 
 if ($logText -match 'written to') {
-    Say '  [ok] the 2047-byte payload was written to the controller.' 'Green'
+    OK '载荷已写入' 'payload written to the controller'
     Start-Sleep -Seconds 2
     $after = Get-ControllerState $vbox
     if ($after.State -eq 'OK' -and $after.Dev -eq 'FR') {
-        Say ("  [ok] unlocked: the controller now reports '{0}'." -f $after.Name) 'Green'
-        Say '       Unplug it, then plug it back in normally to use it.' 'Gray'
+        OK ('设备已解锁：' + $after.Name) ('unlocked: ' + $after.Name)
+        Note '拔出后重新插入即可正常使用' 'Unplug it, then plug it back in normally.'
+        Write-Host ''
         exit 0
     }
-    Say ''
-    Say '  [!] The payload went in but the device still does not say "FR Blank".' 'Yellow'
-    Say '      Put it back into SDP mode and run this again.' 'Gray'
+    Warn '载荷已写入，但设备未变成 FR Blank' 'The payload went in, but the device is not FR Blank yet'
+    Note '重新进入 SDP 模式再运行一次' 'Put it back into SDP mode and run this again.'
+    Write-Host ''
     exit 4
 }
 
-Fail 'The VM never got the controller.'
-Say '    "no 1fc9:0135 hidraw" -> it was not in SDP mode when the VM started.' 'Gray'
-Say '    nothing at all          -> VirtualBox could not detach it from Windows.' 'Gray'
-Say '    See docs/troubleshooting.md.' 'Gray'
+Err '虚拟机没有拿到设备' 'The VM never got the controller'
+Note '"no 1fc9:0135 hidraw" 表示启动时设备不在 SDP 模式' `
+     '"no 1fc9:0135 hidraw" means it was not in SDP mode when the VM started.'
+Note '完全没有输出则表示 VirtualBox 未能从 Windows 接管设备' `
+     'No output at all means VirtualBox could not detach it from Windows.'
+Note '详见 docs/troubleshooting.md' 'See docs/troubleshooting.md.'
+Write-Host ''
 exit 1
