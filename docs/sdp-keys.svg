@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 556 470" width="556" height="470" role="img" aria-label="Stadia controller: press the Options, Assistant, A and Y buttons">
+  <style>
+    .art-shell{fill:#fff;stroke:#1a6ef5;stroke-width:2.2;stroke-linejoin:round}
+    .art-btn{fill:#eef4fe;stroke:#a9c6f8;stroke-width:1.8}
+    .art-socket{fill:#f4f7fc;stroke:#c6dbfd;stroke-width:2}
+    .art-knob{fill:#fff;stroke:#9dbdf5;stroke-width:2}
+    .art-guide{fill:#fff;stroke:#9dbdf5;stroke-width:2}
+    .art-mini{fill:#fff;stroke:#c9d2dd;stroke-width:2}
+    .art-mini-ink{fill:none;stroke:#8c98a6;stroke-width:1.8;stroke-linecap:round}
+    .art-hot{fill:#1a6ef5;stroke:#0b52c4;stroke-width:2}
+    .art-hot-ink{fill:#fff}
+    .art-hot-letter{font:700 15px -apple-system,"Segoe UI",sans-serif;fill:#fff;text-anchor:middle}
+  </style>
+
+  <rect x="0" y="0" width="556" height="470" fill="#ffffff"/>
+  <circle cx="278" cy="266" r="196" fill="#eaf1fe" opacity=".5"/>
+  <g transform="translate(0,58)">
+    <path class="art-shell" d="M98,28 C160,25 392,25 455,28 C490,32 511,60 524,111 C540,163 553,245 552,318 C551,349 533,372 506,371 C474,370 450,347 425,303 C405,267 391,251 366,250 L188,250 C164,250 148,267 129,303 C104,347 80,370 48,371 C20,372 3,349 2,318 C1,245 15,164 31,111 C45,60 64,32 98,28 Z"/>
+    <path class="art-btn" d="M70,53 Q82,28 101,28 L170,28 L170,46 Q121,41 70,53 Z"/>
+    <path class="art-btn" d="M386,28 L454,28 Q474,28 486,53 Q436,41 386,46 Z"/>
+    <path class="art-btn" d="M114,77 Q114,68 127,68 Q140,68 140,77 L140,100 L127,113 L114,100 Z"/>
+    <path class="art-btn" d="M127,113 L140,126 L140,148 Q140,159 127,159 Q114,159 114,148 L114,126 Z"/>
+    <path class="art-btn" d="M127,113 L114,126 L92,126 Q81,126 81,113 Q81,99 92,99 L114,99 Z"/>
+    <path class="art-btn" d="M127,113 L140,99 L160,99 Q173,99 173,113 Q173,126 160,126 L140,126 Z"/>
+    <circle class="art-btn" cx="469" cy="115" r="18"/>
+    <circle class="art-btn" cx="399" cy="115" r="18"/>
+    <circle class="art-socket" cx="196" cy="197" r="34"/>
+    <circle class="art-socket" cx="359" cy="197" r="34"/>
+    <circle class="art-knob" cx="196" cy="197" r="16"/>
+    <circle class="art-knob" cx="359" cy="197" r="16"/>
+    <circle class="art-guide" cx="278" cy="197" r="20"/>
+
+    <!-- Grey keys: the ≡ menu, Stadia and Capture. Do not press these. -->
+    <circle class="art-mini" cx="324" cy="100" r="17"/>
+    <path class="art-mini-ink" d="M316 93.5h16M316 100h16M316 106.5h16"/>
+    <rect class="art-mini" x="311" y="139" width="21" height="21" rx="5"/>
+
+    <!-- The four keys to press: ⋯ / Assistant / A / Y -->
+    <circle class="art-hot" cx="232" cy="100" r="17"/>
+    <circle class="art-hot-ink" cx="225" cy="100" r="2.6"/>
+    <circle class="art-hot-ink" cx="232" cy="100" r="2.6"/>
+    <circle class="art-hot-ink" cx="239" cy="100" r="2.6"/>
+    <circle class="art-hot" cx="233" cy="150" r="17"/>
+    <circle class="art-hot-ink" cx="233" cy="150" r="6"/>
+    <circle class="art-hot" cx="434" cy="150" r="19"/>
+    <circle class="art-hot" cx="434" cy="80" r="19"/>
+    <text class="art-hot-letter" x="434" y="156">A</text>
+    <text class="art-hot-letter" x="434" y="86">Y</text>
+  </g>
+</svg>

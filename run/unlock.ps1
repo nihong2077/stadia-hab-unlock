@@ -183,8 +183,14 @@ OK '环境就绪' 'environment ready'
 # ------------------------------------------------------------- step 2 / 4 ---
 if (-not $DryRun) {
     Section '2 / 4   等待设备' 'Waiting for the controller'
-    Pair '请按住 ⋯（手柄左侧三个点），再插入 USB-C 线' `
-         'Hold ⋯ (the three dots on the left) while plugging the cable in' '    ' 'White'
+    Pair '按下面三步让手柄进入 SDP 模式' 'Put the controller into SDP mode:' '    ' 'White'
+    Note '1. 拔掉线' '1. Unplug the cable'
+    Note '2. 按住 ⋯（左侧三个点）插上 USB-C，然后松手' `
+         '2. Hold ⋯ (three dots, left) while plugging in, then release'
+    Note '3. 依次按一下这四个键：⋯、Assistant、A、Y' `
+         '3. Press each of these four keys once: ⋯, Assistant, A, Y'
+    Note '卡住出不来：长按 Stadia 键约 4 秒强制关机，再开机、关机，重新开始' `
+         'Stuck: hold Stadia for ~4s to force it off, power on, power off, start over'
     Write-Host ''
 
     $deadline = (Get-Date).AddSeconds($Wait)
@@ -202,8 +208,8 @@ if (-not $DryRun) {
                      'The device is plugged in, but VirtualBox cannot read its descriptors'
                 Note '这是这一次的枚举状态异常，不是手柄的问题' `
                      'This is a bad enumeration, not a damaged controller.'
-                Note '请拔出线，按住 ⋯ 重新插入；此处再等 30 秒' `
-                     'Unplug, hold ⋯ and plug back in. Waiting 30s.'
+                Note '请按上面三步重来一遍（拔线 → 按住 ⋯ 插上松手 → 按四个键）；此处再等 30 秒' `
+                     'Redo the three steps above, then wait here. 30s remaining.'
                 Write-Host ''
                 $blockedSince = Get-Date
             } elseif (((Get-Date) - $blockedSince).TotalSeconds -gt 30) {
@@ -225,16 +231,16 @@ if (-not $DryRun) {
         Write-Host ''
         if ($state.State -eq 'BLOCKED') {
             Err '设备在位，但 VirtualBox 无法接管' 'The controller is there, but VirtualBox cannot open it'
-            Note '把线拔出，按住 ⋯ 重新插入' `
-                 'Unplug the cable, hold ⋯ and plug it back in.'
+            Note '按上面三步重来一遍（拔线 → 按住 ⋯ 插上松手 → 按四个键）' `
+                 'Redo the three steps above: unplug, hold ⋯ while plugging in, then press the four keys'
             Note '若仍无改善，长按 Stadia 键关机后再试（电池供电，拔线不等于断电）' `
                  'If that fails, power it off with the Stadia button first (a battery keeps it alive).'
         } else {
             Err '没有出现 1FC9:0135 设备' 'No 1fc9:0135 device appeared'
-            Note '要在插入的瞬间按住 ⋯，而不是插好之后再按' `
-                 'Hold ⋯ while plugging in, not after the cable is already in.'
-            Note '设备管理器里应显示 SP Blank RT Family' `
-                 'Device Manager should list "SP Blank RT Family".'
+            Note '确认按顺序做了：拔线 → 按住 ⋯ 插上松手 → 按 ⋯、Assistant、A、Y' `
+                 'Check the order: unplug, hold ⋯ while plugging in, then press ⋯, Assistant, A, Y'
+            Note '卡住了就长按 Stadia 键约 4 秒强制关机，再开机、关机，重新来' `
+                 'If it is stuck, hold Stadia for ~4s to force it off, then start over'
         }
         Note '未写入任何数据，熔丝未被改动' 'Nothing was written; the fuse is untouched.'
         Write-Host ''

@@ -42,11 +42,14 @@ the stale device object lives in the `VBoxUSBMon` kernel driver.
 
 #### Fix
 
-1. **Unplug the cable, hold ⋯, plug it back in.** This is what clears it.
+1. **Redo the SDP sequence**: unplug the cable; hold ⋯ while plugging it back
+   in, then release; press ⋯, Assistant, A and Y once each. That is what clears
+   it, and it is the only thing that reliably did.
 2. If that is not enough, **power the controller off first**: hold the Stadia
    button for about four seconds until the light goes out, wait a few seconds,
-   then hold ⋯ and plug in. Unplugging the cable does not power-cycle it — the
-   battery keeps the MCU running and preserves the half-finished USB state.
+   then press it once to power on, power off again, and repeat the sequence.
+   Unplugging the cable does not power-cycle it — the battery keeps the MCU
+   running and preserves the half-finished USB state.
 
 Check before running the launcher again:
 
@@ -82,10 +85,14 @@ everything on the software side.
 ## The guest never sees the controller
 
 In order of likelihood:
-1. **The controller was not in SDP mode.** It has to be *plugged in while
-   holding* the Options button (⋯, the left of the two dot-buttons). Windows
-   should list it as `SP Blank RT Family`. If it lists as the normal controller
-   name, unplug and try again.
+1. **The controller was not in SDP mode.** It takes three steps, in this order:
+   unplug the cable; hold **⋯** (the three dots on the left) while plugging it
+   back in, then release; then press each of **⋯, Assistant, A, Y** once.
+   It should then appear as `SP Blank RT Family` (`1FC9:0135`). If it shows up
+   under its normal name, the key sequence did not take — unplug and start over.
+   Stuck in SDP and unable to get out? Hold the centre **Stadia** button for
+   about four seconds to force it off, press it once to power on, power off
+   again, and repeat from the top. Unplugging does not power-cycle it.
 2. **Something else grabbed the USB device.** Phone managers, ADB, another
    hypervisor, a USB monitor, a controller remapper (DS4Windows, XOutput,
    Steam Input). Quit them; the VirtualBox filter needs an exclusive claim.

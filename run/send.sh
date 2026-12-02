@@ -49,8 +49,9 @@ done
 
 if [ -z "$DEV" ]; then
     echo "[x] no 1fc9:0135 hidraw device" >&2
-    echo "    Hold the Options button (three dots) while plugging the controller in," >&2
-    echo "    and make sure it shows up as 'SP Blank RT Family'." >&2
+    echo "    Enter SDP mode: unplug, hold ... (three dots, left) while plugging" >&2
+    echo "    in, then press ..., Assistant, A and Y once each." >&2
+    echo "    It should then show up as 'SP Blank RT Family'." >&2
     ls /dev/hidraw* 2>/dev/null || true
     exit 1
 fi
