@@ -286,7 +286,7 @@ the only user-visible proof the fuse blew. Twelve seconds, once per controller.
 |---|---|
 | WebHID / browser | **No.** Chrome validates against the descriptor: 1025-byte cap. |
 | WebUSB | **No.** HID class interfaces are protected; `claimInterface` is refused. |
-| WinUSB + libusb (Zadig) | Works, but replaces the device driver, the controller "disappears" from Windows, antivirus flags it. |
+| WinUSB + libusb (Zadig) | Works, but replaces the device driver, and the controller "disappears" from Windows afterwards. |
 | QEMU + UsbDk | UsbDk is a pre-2021 kernel driver; signing/Win11 lifetime risk. |
 | QEMU + WinUSB portable | Same driver swap, more false positives. |
 | **VirtualBox USB filter** | **Yes.** Official signed installer, no driver swap, AV leaves it alone. |

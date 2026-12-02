@@ -41,7 +41,7 @@ an image.
 |---|---|
 | WebHID from the existing flashing page | Report capped at 1025 bytes. Dead end — this is the reason the whole VM exists. |
 | WebUSB | Blocked: HID class interfaces are on Chrome's protected list. |
-| WebUSB + a WinUSB-bound device (Zadig) | Works, but requires replacing the driver. Afterwards the controller no longer appears as a normal HID device on that machine, and antivirus heuristics treat a freshly bound WinUSB device plus a Python HID writer as malware. Bad for a tool you hand to strangers. |
+| WebUSB + a WinUSB-bound device (Zadig) | Works, but requires replacing the driver. Afterwards the controller no longer appears as a normal HID device on that machine, which is a poor trade for a tool you hand to strangers. |
 | WSL2 + usbipd | Needs WSL2, `usbipd-win`, a kernel with USB/IP, admin rights, and a reboot or two. The audience for a one-shot unlock will not do this. |
 | QEMU + UsbDk | UsbDk is a kernel driver whose last meaningful release predates 2021; its signature lifetime and Windows 11 compatibility are a liability, and QEMU itself is frequently flagged. |
 | QEMU + portable WinUSB stack | Same driver swap as Zadig, packaged differently, more false positives. |
