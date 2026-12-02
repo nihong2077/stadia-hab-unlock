@@ -11,3 +11,6 @@ __pycache__/
 # editors / os
 .DS_Store
 Thumbs.db
+
+# local probe image
+_probe*.iso

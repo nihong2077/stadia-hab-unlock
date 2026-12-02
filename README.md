@@ -1,18 +1,178 @@
 # stadia-hab-unlock
 
-Unlock the **Google Stadia Controller**'s secure boot (NXP HAB) from Windows,
-Linux or macOS — with a 24 MB Linux VM that does the one thing the host OS
-refuses to.
+[中文](#中文) · [English](#english)
+
+Unlock the Google Stadia Controller's secure boot (NXP HAB) from Windows —
+with a 24 MB Linux VM that does the one thing Windows refuses to. / 用一台 24 MB
+的 Linux 虚拟机解开 Stadia 手柄的安全启动（NXP HAB），只在 Windows 上需要这台虚拟机。
+
+![虚拟机写完载荷后设备变成 FR Blank](docs/flow.svg)
+
+---
+
+## 中文
+
+给 **Google Stadia 手柄**解开安全启动（NXP HAB）。Windows 的 HID 协议栈按报告
+描述符校验长度（这台设备只声明 1024 字节数据），而解锁要一次写入 **2047 字节**，
+所以宿主机上（包括浏览器）发不出去。Linux 的 `hidraw` 不看描述符长度，写多少
+字节就下发多少字节。于是这个方案的核心就一句话：**开一台 24 MB 的 Tiny Core
+Linux，把设备交给它，写完关机。**
+
+> **这一步烧的是 eFuse，永久不可逆。**
+> `FIELD_RETURN` 会把 MCU 变成「field return」状态：可以启动未签名固件、SWD 可调试、
+> HAB 永久打开。只对**你自己拥有**的手柄做，而且只在确实要刷自制固件时才做。
+> 没有回头路，也没有任何担保，见 [LICENSE](LICENSE)。
+
+### 快速开始
+
+**Windows**（不需要装 Python）
+
+1. 装 [VirtualBox](https://www.virtualbox.org/wiki/Downloads) 7.x。基础包就够 ——
+   Extension Pack 只是加 USB 2.0/3.0，而这台设备是 full-speed。
+2. 从 [Releases](../../releases) 下 `unlock.iso` 放进 `dist\`，或者自己构建（见下）。
+3. **按住三个点（⋯，左侧那颗 Options）** 把手柄插上 USB-C，直到 Windows 里出现
+   **`SP Blank RT Family`**。
+4. 双击 `run\unlock.bat`。只想看虚拟机能不能起来，加 `/dry`。
+
+**Linux**（不需要虚拟机）
+
+```sh
+sudo sh run/send.sh
+```
+
+Linux 的 `hidraw` 本来就不看描述符长度，一句 `cat /payload.bin > /dev/hidraw0` 就够了，
+所以这台虚拟机只是 Windows 的必需品，不是这套方案的必需品。macOS 走 `IOHIDDevice`
+也有同样能力，本仓库未附脚本。
+
+Windows 上两个启动器（`unlock.bat` 免 Python，`unlock.py` 需要 Python）行为一致：
+已经是 `FR Blank` 就直接退出（不重复烧），并且无论成功失败都会把虚拟机 poweroff +
+unregister 掉，不留后台进程。
+
+### 它是怎么跑的
+
+```
+isolinux ──▶ /boot/vmlinuz64 + corepure64.gz
+                 │
+                 ▼
+        /etc/init.d/tc-config ──▶ /opt/bootsync.sh ──▶ /opt/bootlocal.sh &
+                 │
+                 ▼
+   等 /sys/class/hidraw/* 里出现 HID_ID=0003:00001FC9:00000135
+                 │
+                 ▼
+        cat /payload.bin > /dev/hidrawN     ← 2047 字节，一次报告
+                 │
+                 ▼
+        sleep 3 ; poweroff -f
+```
+
+全程可观测：虚拟机的串口被重定向到文件（`--uart1 0x3F8 4 --uartmode1 file`），
+`bootlocal.sh` 同时往 `/dev/console` 和 `/dev/ttyS0` 打日志。一次成功的运行长这样：
+
+```
+[unlock] start
+[unlock] see hidraw0 HID_ID=0003:00001FC9:00000135
+[unlock] written to hidraw0
+```
+
+之后手柄枚举成 `FR Blank RT Family`，不再是 `SP Blank RT Family`。VID/PID 不变，
+产品字符串是熔丝烧断的唯一外部证据。12 秒一次，每支手柄只需要做一次。
+
+#### 为什么不在宿主机上直接发
+
+| 方案 | 结论 |
+|---|---|
+| WebHID / 浏览器 | **不行。** Chrome 按描述符校验，封顶 1025 字节。 |
+| WebUSB | **不行。** HID 类接口属于受保护接口类，`claimInterface` 直接被拒。 |
+| WinUSB + libusb（Zadig） | 能发，但要换设备驱动，换完设备在 Windows 里「消失」，杀软容易拦。 |
+| QEMU + UsbDk | UsbDk 是 2021 年前的内核驱动，签名时效和 Win11 兼容有风险。 |
+| QEMU + WinUSB 便携包 | 同样要换驱动，误报率更高。 |
+| **VirtualBox USB 过滤器** | **可以。** 随官方签名安装器一起装，不换驱动，杀软放行。 |
+
+代价是一次安装 VirtualBox。熔丝烧断之后，后面每次刷固件都走正常的 WebHID 通道。
+细节见 [docs/why-a-vm.md](docs/why-a-vm.md)。
+
+### 从源码构建
+
+镜像是官方 [Tiny Core Linux](http://tinycorelinux.net/) 16.2 `CorePure64` 光盘加
+三处改动，由一个脚本完成：
+
+```sh
+python3 -m pip install pycdlib
+python3 build/build_iso.py
+```
+
+脚本会下载上游 ISO（SHA-256 固定）、解开 `corepure64.gz`、替换 `/opt/bootlocal.sh`、
+加入 `/payload.bin`、删掉五个用不到的网卡/存储模块（让新档案塞得回原位置）、
+把 isolinux 等待从 30 秒改成 5 秒，然后把新 initramfs **原地写回**，保住 El Torito
+引导记录。
+
+构建是可复现的 —— 同样输入，同样字节：
+
+| 产物 | SHA-256 |
+|---|---|
+| `CorePure64-16.2.iso`（上游） | `c954b2900fbbd38c2da156525819de8c80c4cc7a7ffde61a89b10f4a99985ebc` |
+| `unlock.iso` | `6848953248b2d596d7ab0a804d5fdb8fea3eb32754d0f327aef745be7ee732e2` |
+| 里面的 `corepure64.gz` | `3f8119cbb26b6c50f943435ce851fe852eaca3d94cb2e361fdd4e8d2d5e2d586` |
+| `payload.bin` | `8b9e475ea73e49f7c1c587569f9cff2b859581c22de805b068f222032354a6ab` |
+
+其中 initramfs 的哈希最值得看：它和当初在真机上实测通过的那份**逐字节相同**。
+校验任意一份 ISO 是否符合配方：
+
+```sh
+python3 build/build_iso.py --verify dist/unlock.iso
+```
+
+### 仓库结构
+
+```
+build/build_iso.py       可复现构建 + 校验，git 里不放二进制
+payload/payload.bin      2047 字节的 SDP overrun 载荷（来历见 payload/README.md）
+rootfs/opt/bootlocal.sh  虚拟机里开机执行的那段脚本
+run/unlock.py            VirtualBox 驱动（Windows，装了 Python 可用）
+run/unlock.bat           Windows 免 Python 版
+run/send.sh              Linux 宿主机原生路径，不用虚拟机
+docs/                    设计说明、Windows HID 那堵墙、排错
+```
+
+### 排错了看这里
+
+| 现象 | 含义 |
+|---|---|
+| `no 1fc9:0135 device` | 没进 SDP 模式。**按住 ⋯** 再插线，确认设备名是 `SP Blank RT Family`。 |
+| 卡在启动、日志一行都没有 | VirtualBox 没抢到设备：别经过 USB Hub，关掉其他会抓 USB 的软件。 |
+| `written to hidraw0` 但还是 `SP Blank` | 载荷进去了但熔丝没烧断。重新进 SDP 再跑一次；对照哈希确认 `payload.bin` 没被改。 |
+| 虚拟机起不来 | VirtualBox 版本太老或没开嵌套虚拟化。先跑 `--dry-run`，日志在 `%TEMP%\stadia-unlock\serial.log`。 |
+
+更细的：[docs/troubleshooting.md](docs/troubleshooting.md)。
+
+### 致谢与许可
+
+- 漏洞本身是 **Thomas Hebb** 的 [nxp-sdp-overrun](https://codeberg.org/tchebb/nxp-sdp-overrun)：
+  BootROM 的 HID 报告缓冲区偏移了 3 字节，以及一份写得很清楚的报告。这个仓库只解决
+  *怎么在 Windows 上把字节发出去*。
+- [Tiny Core Linux](http://tinycorelinux.net/)：24 MB 的发行版，五秒开机，`hidraw`
+  还是编进内核的。
+- VirtualBox 的 USB 过滤器驱动：唯一一个愿意在不换驱动的前提下把 HID 设备交给用户态的
+  已签名内核组件。
+
+GPL-3.0-or-later。见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE) —— 载荷是 GPL-3.0 代码的
+衍生物，所以整个仓库都是 GPL-3.0。
+
+---
+
+## English
+
+Unlock the **Google Stadia Controller**'s secure boot (NXP HAB) from Windows —
+with a 24 MB Linux VM that does the one thing Windows refuses to.
 
 The controller's MCU ships with High Assurance Boot closed. The known SDP
 overrun needs a **single 2047-byte HID report**, which Windows cannot send: its
 HID stack validates every report against the report descriptor, and this device
 declares 1024 bytes. Linux `hidraw` does not care. So instead of installing a
-kernel driver or a WinUSB stack, this boots a stock **Tiny Core Linux 16.2**
-in VirtualBox, hands it the controller through a USB filter, writes the payload
-and powers itself off — 12 seconds, one button.
-
-![the VM writes the payload, then the device reports FR Blank](docs/flow.svg)
+kernel driver or a WinUSB stack, this boots a stock **Tiny Core Linux 16.2** in
+VirtualBox, hands it the controller through a USB filter, writes the payload and
+powers itself off — 12 seconds, one button.
 
 > **This burns an eFuse. It is permanent and cannot be undone.**
 > `FIELD_RETURN` puts the MCU into a "field return" state: unsigned firmware
@@ -21,12 +181,12 @@ and powers itself off — 12 seconds, one button.
 > firmware. There is no way back, and no warranty of any kind — see
 > [LICENSE](LICENSE).
 
-## Quick start
+### Quick start
 
 **Windows** (no Python needed)
 
-1. Install [VirtualBox](https://www.virtualbox.org/wiki/Downloads) 7.x. The
-   base package is enough — the Extension Pack only adds USB 2.0/3.0 and this
+1. Install [VirtualBox](https://www.virtualbox.org/wiki/Downloads) 7.x. The base
+   package is enough — the Extension Pack only adds USB 2.0/3.0 and this
    controller is full-speed.
 2. Download `unlock.iso` from [Releases](../../releases) and put it in `dist\`,
    or build it yourself (below).
@@ -34,18 +194,22 @@ and powers itself off — 12 seconds, one button.
    controller in over USB-C, until Windows lists **`SP Blank RT Family`**.
 4. Run `run\unlock.bat`. Add `/dry` first if you just want to see the VM boot.
 
-**Linux / macOS**
+**Linux** (no VM needed)
 
 ```sh
-python3 build/build_iso.py            # -> dist/unlock.iso
-python3 run/unlock.py --check         # is the controller in SDP mode?
-python3 run/unlock.py                 # do it
+sudo sh run/send.sh
 ```
 
-Both launchers refuse to run if the controller is already `FR Blank`, and both
-clean up the VM (poweroff + unregister) however they exit.
+Linux `hidraw` never looked at the descriptor, so a plain
+`cat payload.bin > /dev/hidraw0` is enough — the VM is a Windows necessity, not a
+necessity of the technique. macOS can do the same through `IOHIDDevice`; no
+script is shipped for it.
 
-## How it works
+On Windows both launchers (`unlock.bat` without Python, `unlock.py` with it)
+behave the same: they refuse to run if the controller is already `FR Blank`, and
+they clean up the VM (poweroff + unregister) however they exit.
+
+### How it works
 
 ```
 isolinux ──▶ /boot/vmlinuz64 + corepure64.gz
@@ -75,9 +239,9 @@ both `/dev/console` and `/dev/ttyS0`. A run looks like this:
 
 …and afterwards the controller enumerates as `FR Blank RT Family` instead of
 `SP Blank RT Family`. Same VID/PID, different product string — that string is
-the only user-visible proof the fuse blew.
+the only user-visible proof the fuse blew. Twelve seconds, once per controller.
 
-### Why not just send it from the host?
+#### Why not just send it from the host?
 
 | Approach | Result |
 |---|---|
@@ -90,11 +254,9 @@ the only user-visible proof the fuse blew.
 
 The trade-off is one VirtualBox install. You need it exactly once per
 controller — after the fuse is blown, every later firmware write goes through
-WebHID like normal.
+WebHID like normal. Details: [docs/why-a-vm.md](docs/why-a-vm.md).
 
-Details: [docs/why-a-vm.md](docs/why-a-vm.md).
-
-## Build from source
+### Build from source
 
 The image is the official [Tiny Core Linux](http://tinycorelinux.net/) 16.2
 `CorePure64` disc with three edits, applied by a script:
@@ -126,29 +288,30 @@ that was field-tested on real hardware. Check any ISO against the recipe with:
 python3 build/build_iso.py --verify dist/unlock.iso
 ```
 
-## Repository layout
+### Repository layout
 
 ```
-build/build_iso.py     reproducible builder + verifier, no binary blobs in git
-payload/payload.bin    the 2047-byte SDP overrun payload (see payload/README.md)
+build/build_iso.py       reproducible builder + verifier, no binary blobs in git
+payload/payload.bin      the 2047-byte SDP overrun payload (see payload/README.md)
 rootfs/opt/bootlocal.sh  what runs inside the VM at boot
-run/unlock.py          VirtualBox driver for Linux/macOS (and Windows with Python)
-run/unlock.bat         same thing for Windows without Python
-docs/                  design notes, the Windows-HID writeup, troubleshooting
+run/unlock.py            VirtualBox driver for Windows (needs Python)
+run/unlock.bat           same thing for Windows without Python
+run/send.sh              native Linux host path, no VM involved
+docs/                    design notes, the Windows-HID writeup, troubleshooting
 ```
 
-## If it does not work
+### If it does not work
 
 | Symptom | Meaning |
 |---|---|
 | `no 1fc9:0135 device` | Not in SDP mode. Hold **⋯** while plugging in; check for `SP Blank RT Family`. |
 | stuck at "booting", no log lines | VirtualBox never got the USB device — another USB grabber (phone tools, VM software) or a hub in between. |
 | `written to hidraw0` but still `SP Blank` | Payload accepted, fuse did not blow. Re-enter SDP mode and run again; check `payload.bin` against the hash above. |
-| VM will not start | VirtualBox too old, or nested virtualization off. Try `run/unlock.py --dry-run` and read `%TEMP%\stadia-unlock\serial.log`. |
+| VM will not start | VirtualBox too old, or nested virtualization off. Try `--dry-run` and read `%TEMP%\stadia-unlock\serial.log`. |
 
 More: [docs/troubleshooting.md](docs/troubleshooting.md).
 
-## Credits
+### Credits and license
 
 - The exploit itself is **Thomas Hebb's** [nxp-sdp-overrun](https://codeberg.org/tchebb/nxp-sdp-overrun)
   — a 3-byte overflow in the BootROM's HID report buffer, and a genuinely good
@@ -158,9 +321,5 @@ More: [docs/troubleshooting.md](docs/troubleshooting.md).
 - VirtualBox's USB filter driver, which is the one signed kernel component that
   will hand a HID device to userspace without a driver swap.
 
-## License
-
-GPL-3.0-or-later. See [LICENSE](LICENSE) and [NOTICE](NOTICE) — the payload is
-a derivative of GPL-3.0 code, so the whole thing is GPL-3.0.
-
-中文说明见 [README.zh-CN.md](README.zh-CN.md)。
+GPL-3.0-or-later. See [LICENSE](LICENSE) and [NOTICE](NOTICE) — the payload is a
+derivative of GPL-3.0 code, so the whole thing is GPL-3.0.

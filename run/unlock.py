@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Write the SDP payload to a Stadia controller from a throwaway Linux VM.
 
-This is the cross-platform driver for ``unlock.iso``. It creates a small
-VirtualBox VM, hands it the controller, lets the VM push 2047 bytes into the
-NXP Serial Download Protocol endpoint and power itself off, then reports what
-the device looks like afterwards.
+This is the Windows driver for ``unlock.iso`` (it runs anywhere VirtualBox
+does, but only Windows needs it -- on Linux, `run/send.sh` writes straight to
+``/dev/hidrawN``). It creates a small VirtualBox VM, hands it the controller,
+lets the VM push 2047 bytes into the NXP Serial Download Protocol endpoint and
+power itself off, then reports what the device looks like afterwards.
 
     python run/unlock.py              # unlock for real
     python run/unlock.py --dry-run    # boot the VM without the device

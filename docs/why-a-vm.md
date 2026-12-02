@@ -72,9 +72,10 @@ re-enumerates it — now calling itself `FR Blank RT Family`.
 ## When you do not need any of this
 
 - **Linux host**: skip the VM. `sudo sh run/send.sh` (or literally
-  `cat payload.bin > /dev/hidraw0`) does the same thing natively. The ISO is
-  still handy because it carries its own userland and cannot get the payload
-  wrong.
+  `cat payload.bin > /dev/hidraw0`) does the same thing natively. The VM is a
+  Windows necessity, not a necessity of the technique.
+- **macOS host**: `IOHIDDeviceSetReport` with a 2047-byte buffer does the same
+  thing; there is no script for it here, but the VM also works.
 - **A controller that is already `FR Blank`**: nothing to do. The fuse is
   one-way; re-running the payload is pointless.
 - **Any firmware write after the unlock**: normal WebHID flashing. HAB being

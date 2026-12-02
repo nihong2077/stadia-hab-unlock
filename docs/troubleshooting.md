@@ -3,12 +3,8 @@
 ## Read the serial log first
 
 Every failure mode is visible in the guest's serial output. The launchers stream
-it live; the raw file is at:
-
-- Windows: `%TEMP%\stadia-unlock\serial.log`
-- Linux / macOS: `/tmp/stadia-unlock/serial.log`
-
-`unlock.bat` writes to `%TEMP%\stadia-unlock.log` instead.
+it live; the raw file is at `%TEMP%\stadia-unlock\serial.log` (`unlock.bat`
+writes to `%TEMP%\stadia-unlock.log` instead).
 
 | Log | Meaning | Fix |
 |---|---|---|
