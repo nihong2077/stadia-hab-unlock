@@ -30,14 +30,26 @@ VirtualBox 交付、guest 里出现 `hidraw0`、串口输出 `written to hidraw0
 
 ### 快速开始
 
-**Windows**（不需要装 Python）
+**Windows**（不需要 Python，双击就行）
 
 1. 装 [VirtualBox](https://www.virtualbox.org/wiki/Downloads) 7.x。基础包就够 ——
-   Extension Pack 只是加 USB 2.0/3.0，而这台设备是 full-speed。
-2. 从 [Releases](../../releases) 下 `unlock.iso` 放进 `dist\`，或者自己构建（见下）。
-3. **按住三个点（⋯，左侧那颗 Options）** 把手柄插上 USB-C，直到 Windows 里出现
-   **`SP Blank RT Family`**。
-4. 双击 `run\unlock.bat`。只想看虚拟机能不能起来，加 `/dry`。
+   Extension Pack 只是加 USB 2.0/3.0。
+2. 从 [Releases](../../releases) 下 `stadia-hab-unlock-win.zip`，解压到一个**空文件夹**，
+   里面已经带了 `unlock.iso`。或者自己构建（见下）。
+3. 双击 `unlock.bat`，然后照着屏幕做它要求的两件事：
+   - **按住三个点（⋯，左侧那颗 Options）** 插上 USB-C，直到它说找到设备；
+   - 如果它提示有第三方 USB 过滤驱动（火绒等），按屏幕写的把那个功能关掉。
+
+其余全是自动的：找 VirtualBox、等设备、判断是不是被安全软件拦住、开虚拟机、写完
+关机、报告结果、清理虚拟机。**已经解锁过的手柄它会直接告诉你"没什么可做的"然后退出**，
+不会重复烧熔丝。
+
+两条命令行用法：
+
+```
+unlock.bat           真的烧
+unlock.bat /dry      只启动虚拟机，不碰设备（验证环境用）
+```
 
 **Linux**（不需要虚拟机）
 
@@ -49,9 +61,8 @@ Linux 的 `hidraw` 本来就不看描述符长度，一句 `cat /payload.bin > /
 所以这台虚拟机只是 Windows 的必需品，不是这套方案的必需品。macOS 走 `IOHIDDevice`
 也有同样能力，本仓库未附脚本。
 
-Windows 上两个启动器（`unlock.bat` 免 Python，`unlock.py` 需要 Python）行为一致：
-已经是 `FR Blank` 就直接退出（不重复烧），并且无论成功失败都会把虚拟机 poweroff +
-unregister 掉，不留后台进程。
+Windows 上还有 `run/unlock.py`（需要 Python），和 `unlock.bat` 行为一致，方便脚本化。
+所有启动器在成功失败后都会把虚拟机 poweroff + unregister 掉，不留后台进程。
 
 ### 它是怎么跑的
 
@@ -134,8 +145,9 @@ python3 build/build_iso.py --verify dist/unlock.iso
 build/build_iso.py       可复现构建 + 校验，git 里不放二进制
 payload/payload.bin      2047 字节的 SDP overrun 载荷（来历见 payload/README.md）
 rootfs/opt/bootlocal.sh  虚拟机里开机执行的那段脚本
-run/unlock.py            VirtualBox 驱动（Windows，装了 Python 可用）
-run/unlock.bat           Windows 免 Python 版
+run/unlock.bat           双击入口，调 unlock.ps1（Windows 免 Python 的主路径）
+run/unlock.ps1           向导本体：找 VBox/镜像、等设备、查过滤驱动、跑、清理
+run/unlock.py            VirtualBox 驱动（需要 Python，适合脚本化）
 run/send.sh              Linux 宿主机原生路径，不用虚拟机
 docs/                    设计说明、Windows HID 那堵墙、排错
 ```
@@ -197,16 +209,30 @@ and the fuse is irreversible). Everything that tripped us up is in
 
 ### Quick start
 
-**Windows** (no Python needed)
+**Windows** (no Python, one double-click)
 
 1. Install [VirtualBox](https://www.virtualbox.org/wiki/Downloads) 7.x. The base
-   package is enough — the Extension Pack only adds USB 2.0/3.0 and this
-   controller is full-speed.
-2. Download `unlock.iso` from [Releases](../../releases) and put it in `dist\`,
-   or build it yourself (below).
-3. Hold **Options (⋯, the three dots on the left)** while plugging the
-   controller in over USB-C, until Windows lists **`SP Blank RT Family`**.
-4. Run `run\unlock.bat`. Add `/dry` first if you just want to see the VM boot.
+   package is enough — the Extension Pack only adds USB 2.0/3.0.
+2. Download `stadia-hab-unlock-win.zip` from [Releases](../../releases) and
+   unzip it into an **empty folder**; `unlock.iso` is already inside. Or build
+   it yourself (below).
+3. Double-click `unlock.bat` and do the two things it asks you to:
+   - hold **Options (⋯, the three dots on the left)** while plugging the
+     controller in, until it says it found the device;
+   - if it warns about a third-party USB filter driver (Huorong, 360…), turn
+     that feature off as described on screen.
+
+Everything else is automatic: finding VirtualBox, waiting for the device,
+detecting whether a security suite is blocking it, booting the VM, reporting
+the result and cleaning up. **An already-unlocked controller is detected and
+the script exits** without touching the fuse.
+
+Command-line use:
+
+```
+unlock.bat           burn it
+unlock.bat /dry      boot the VM only, never touches the device
+```
 
 **Linux** (no VM needed)
 
@@ -219,9 +245,9 @@ Linux `hidraw` never looked at the descriptor, so a plain
 necessity of the technique. macOS can do the same through `IOHIDDevice`; no
 script is shipped for it.
 
-On Windows both launchers (`unlock.bat` without Python, `unlock.py` with it)
-behave the same: they refuse to run if the controller is already `FR Blank`, and
-they clean up the VM (poweroff + unregister) however they exit.
+On Windows `run/unlock.py` (needs Python) does the same job as `unlock.bat`, for
+scripting. Every launcher refuses to run if the controller is already `FR Blank`,
+and cleans up the VM (poweroff + unregister) however it exits.
 
 ### How it works
 
@@ -308,8 +334,10 @@ python3 build/build_iso.py --verify dist/unlock.iso
 build/build_iso.py       reproducible builder + verifier, no binary blobs in git
 payload/payload.bin      the 2047-byte SDP overrun payload (see payload/README.md)
 rootfs/opt/bootlocal.sh  what runs inside the VM at boot
-run/unlock.py            VirtualBox driver for Windows (needs Python)
-run/unlock.bat           same thing for Windows without Python
+run/unlock.bat           double-click entry point, calls unlock.ps1
+run/unlock.ps1           the wizard: finds VBox/image, waits for the device,
+                         checks USB filter drivers, runs the VM, cleans up
+run/unlock.py            VirtualBox driver (needs Python; good for scripting)
 run/send.sh              native Linux host path, no VM involved
 docs/                    design notes, the Windows-HID writeup, troubleshooting
 ```
