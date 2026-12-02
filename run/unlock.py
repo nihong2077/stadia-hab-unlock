@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,42 @@ FR_PRODUCT = "FR Blank RT Family"  # FIELD_RETURN blown, HAB open
 
 MARK_WRITTEN = "written to"
 MARK_START = "[unlock] start"
+
+
+def _hex_id(value: str) -> str:
+    """'0x1fc9 (1FC9)' -> '1fc9'. VirtualBox decorates the numbers."""
+    match = re.match(r"\s*0x([0-9a-f]+)", value, re.IGNORECASE)
+    if match:
+        return match.group(1).lower()
+    return value.strip().lower().removeprefix("0x")
+
+
+def windows_product_string() -> str:
+    """Ask Windows for the USB product string.
+
+    VirtualBox often cannot read it from this ROM (the listing then has no
+    ``Product:`` line at all), but the PnP property always has it.
+    """
+    if os.name != "nt":
+        return ""
+    script = (
+        "$ProgressPreference='SilentlyContinue';"
+        "$d = Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -like "
+        "'USB\\VID_1FC9&PID_0135*' } | Select-Object -First 1;"
+        "if ($d) { (Get-PnpDeviceProperty -InstanceId $d.InstanceId "
+        "-KeyName 'DEVPKEY_Device_BusReportedDeviceDesc').Data }"
+    )
+    try:
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True, text=True, timeout=20,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+    return lines[-1] if lines else ""
+
 
 
 # --------------------------------------------------------------------------- #
@@ -106,10 +143,10 @@ class VBox:
     def controller(self) -> tuple[str, str]:
         """Return (state, product string); state is 'sp', 'fr' or 'absent'."""
         for dev in self.devices():
-            vendor = dev.get("VendorId", "").lower().removeprefix("0x")
-            product = dev.get("ProductId", "").lower().removeprefix("0x")
+            vendor = _hex_id(dev.get("VendorId", ""))
+            product = _hex_id(dev.get("ProductId", ""))
             if vendor == VENDOR_ID and product == PRODUCT_ID:
-                name = dev.get("Product", "")
+                name = dev.get("Product", "").strip() or windows_product_string()
                 return ("fr" if "FR Blank" in name else "sp"), name
         return "absent", ""
 
