@@ -21,7 +21,71 @@ Log stops after `[unlock] start`, `VBoxManage list usbhost` says
 `/sys/bus/usb/devices` has only the root hubs. VirtualBox is failing to detach
 the device from the host driver, so nothing ever reaches the guest.
 
-Two quick controls separate the cases:
+Three tell-tale signs, all from the same cause:
+
+- `VBoxManage list usbhost` shows **no `Product:` line** for the controller,
+  even though every other device has one.
+- Manual attach fails with `USB device ... is busy with a previous request`.
+- `VBoxSVC.log` (in `%USERPROFILE%\.VirtualBox\`) contains
+  `state 'CapturingForVM[Detach]'`.
+
+#### Cause: an antivirus USB filter driver
+
+Security suites register an **upper filter driver on the whole USB device class**
+and inspect every device as it is attached. VirtualBox asks that driver to
+release the device, the request never completes, and the capture hangs in
+`CapturingForVM[Detach]` forever.
+
+Confirmed on a machine with **Huorong (火绒) 6.0**:
+
+```
+HKLM\SYSTEM\CurrentControlSet\Control\Class\{36fc9e60-c465-11cf-8056-444553540000}
+  UpperFilters = hrdevmon          # "Huorong Internet Security Devmon Kext"
+```
+
+Check yours with:
+
+```powershell
+$k = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{36fc9e60-c465-11cf-8056-444553540000}'
+(Get-ItemProperty $k).UpperFilters
+Get-CimInstance Win32_SystemDriver | Where-Object Name -eq 'hrdevmon' |
+  Select-Object Name, State, StartMode
+```
+
+`usbipd` users see it too, as `Unknown USB filter 'hrdevmon' may be
+incompatible with this software`. **Exit the tray icon is not enough** — the
+kernel driver stays loaded (`State: Running`) and keeps blocking the detach.
+
+Fix, in this order:
+
+1. In the security suite, turn off the **device control / USB device monitoring**
+   feature (Huorong: 设置 → 访问控制 → 设备管控). No reboot needed; the filter
+   stops vetoing immediately.
+2. **Unplug and replug the controller** while holding ⋯. This makes
+   `VBoxUSBMon` throw away the stale device object that is still stuck in
+   `CapturingForVM`.
+3. Run the launcher again.
+
+You know it worked when the passthrough is real — not merely "Captured":
+
+```
+Product:            FR Blank RT Family              <- string descriptors readable again
+Manufacturer:       NXP SemiConductors Inc
+Current State:      Captured
+Address:            \\?\usb#vid_80ee&pid_cafe#...   <- VBox's virtual ID, i.e. detached from Windows
+```
+
+and the serial log reaches `see hidraw0 HID_ID=0003:00001FC9:00000135`.
+
+If the driver cannot be turned off, disable it and reboot:
+
+```powershell
+sc.exe config hrdevmon start= disabled      # admin; re-enable with start= boot
+```
+
+#### If no security software is involved
+
+Two quick controls separate the remaining cases:
 
 - A **full-speed** HID device (a wireless mouse receiver, say) on the same port
   passes through fine → the VM, the filter and the image are all working.

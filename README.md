@@ -18,6 +18,11 @@ with a 24 MB Linux VM that does the one thing Windows refuses to. / 用一台 24
 字节就下发多少字节。于是这个方案的核心就一句话：**开一台 24 MB 的 Tiny Core
 Linux，把设备交给它，写完关机。**
 
+**实测状态**：v1.0.1 已在一台真实手柄上跑通整条链路 —— Windows 抓设备、
+VirtualBox 交付、guest 里出现 `hidraw0`、串口输出 `written to hidraw0`。
+唯一没有复现过的，是「`SP` 变成 `FR`」这个熔丝跳变本身（手上只有已解锁的设备，
+而熔丝不可逆、不能反着验）。踩到的坑都写进 [docs/troubleshooting.md](docs/troubleshooting.md) 了。
+
 > **这一步烧的是 eFuse，永久不可逆。**
 > `FIELD_RETURN` 会把 MCU 变成「field return」状态：可以启动未签名固件、SWD 可调试、
 > HAB 永久打开。只对**你自己拥有**的手柄做，而且只在确实要刷自制固件时才做。
@@ -141,7 +146,8 @@ docs/                    设计说明、Windows HID 那堵墙、排错
 |---|---|
 | `no 1fc9:0135 device` | 没进 SDP 模式。**按住 ⋯** 再插线，确认设备名是 `SP Blank RT Family`。 |
 | 卡在启动、日志一行都没有 | VirtualBox 没抢到设备：别经过 USB Hub，关掉其他会抓 USB 的软件。 |
-| 日志停在 `[unlock] start`，guest 里没有设备 | 宿主机把设备标成 captured 却交不进去，通常是 USB 高速通道的问题（有些机器上 VBox 挂不上任何 high-speed 设备，装扩展包也一样）。换机箱后面板直连的口、换根线再试。 |
+| 日志停在 `[unlock] start`，guest 里没有设备 | **先查安全软件**。火绒 / 360 这类会往 USB 设备类挂过滤驱动（火绒是 `hrdevmon`），VBox 拿不到设备，`list usbhost` 里这台连 `Product:` 行都没有。关掉火绒「设置 → 访问控制 → 设备管控」，**拔插一次**再跑。见 [docs/troubleshooting.md](docs/troubleshooting.md)。 |
+| 排除了安全软件还是不行 | 宿主机 USB 通道问题：有些机器上 VBox 挂不上 high-speed 设备（装扩展包也一样）。换机箱后面板直连的口、换根线再试。 |
 | `written to hidraw0` 但还是 `SP Blank` | 载荷进去了但熔丝没烧断。重新进 SDP 再跑一次；对照哈希确认 `payload.bin` 没被改。 |
 | 虚拟机起不来 | VirtualBox 版本太老或没开嵌套虚拟化。先跑 `--dry-run`，日志在 `%TEMP%\stadia-unlock\serial.log`。 |
 
@@ -174,6 +180,13 @@ declares 1024 bytes. Linux `hidraw` does not care. So instead of installing a
 kernel driver or a WinUSB stack, this boots a stock **Tiny Core Linux 16.2** in
 VirtualBox, hands it the controller through a USB filter, writes the payload and
 powers itself off — 12 seconds, one button.
+
+**Verified**: v1.0.1 has been run end-to-end on a real controller — Windows
+captures it, VirtualBox hands it over, the guest creates `hidraw0`, and the
+serial log prints `written to hidraw0`. The one thing *not* reproduced is the
+`SP` → `FR` fuse transition itself (only an already-unlocked unit was available,
+and the fuse is irreversible). Everything that tripped us up is in
+[docs/troubleshooting.md](docs/troubleshooting.md).
 
 > **This burns an eFuse. It is permanent and cannot be undone.**
 > `FIELD_RETURN` puts the MCU into a "field return" state: unsigned firmware
@@ -307,7 +320,8 @@ docs/                    design notes, the Windows-HID writeup, troubleshooting
 |---|---|
 | `no 1fc9:0135 device` | Not in SDP mode. Hold **⋯** while plugging in; check for `SP Blank RT Family`. |
 | stuck at "booting", no log lines | VirtualBox never got the USB device — another USB grabber (phone tools, VM software) or a hub in between. |
-| log stops after `[unlock] start` | The host marked the device `Captured` but never handed it to the guest. On some machines VirtualBox cannot attach *any* high-speed device (the Extension Pack does not help). Try a port directly on the motherboard, or another cable. |
+| log stops after `[unlock] start` | **Check your antivirus first.** Security suites (Huorong/火绒, 360) install an upper filter on the USB device class — Huorong's is `hrdevmon` — so VirtualBox can never detach the controller; `list usbhost` will not even show a `Product:` line for it. Turn off device control (Huorong: 设置 → 访问控制 → 设备管控), **unplug and replug**, then retry. See [docs/troubleshooting.md](docs/troubleshooting.md). |
+| still nothing after that | Host USB trouble: on some machines VirtualBox cannot attach high-speed devices at all (Extension Pack does not help). Try a port directly on the motherboard, or another cable. |
 | `written to hidraw0` but still `SP Blank` | Payload accepted, fuse did not blow. Re-enter SDP mode and run again; check `payload.bin` against the hash above. |
 | VM will not start | VirtualBox too old, or nested virtualization off. Try `--dry-run` and read `%TEMP%\stadia-unlock\serial.log`. |
 
