@@ -18,8 +18,6 @@ param(
 $ErrorActionPreference = 'Continue'
 
 $VM     = 'stadia-hab-unlock'
-$USBKEY = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{36fc9e60-c465-11cf-8056-444553540000}'
-$BENIGN = @('usbstor', 'usbccgp', 'UASPStor', 'usbhub', 'usbhub3')
 $RULE   = ([string][char]0x2500) * 66
 
 # Dry runs skip the "wait for the controller" stage, so the step count differs.
@@ -97,16 +95,6 @@ function Find-Image {
         if ($c -and (Test-Path $c)) { return (Resolve-Path $c).Path }
     }
     return $null
-}
-
-function Get-UsbClassFilters {
-    try {
-        $f = (Get-ItemProperty -Path $USBKEY -ErrorAction Stop).UpperFilters
-        if ($null -eq $f) { return @() }
-        return @($f)
-    } catch {
-        return @()
-    }
 }
 
 # Split `VBoxManage list usbhost` into per-device blocks and describe the controller.
@@ -190,31 +178,7 @@ Info '镜像 image' ("{0}  ({1} MB)" -f $IsoPath, $isoSize)
 $log = Join-Path $env:TEMP 'stadia-unlock.log'
 if (Test-Path $log) { Remove-Item $log -Force }
 
-# USB class filters are only relevant when a device is actually passed through.
-$suspicious = @()
-if (-not $DryRun) {
-    $suspicious = @(Get-UsbClassFilters | Where-Object { $_ -and ($BENIGN -notcontains $_) })
-}
-
-if ($suspicious.Count -gt 0) {
-    Write-Host ''
-    Warn '检测到第三方 USB 过滤驱动' 'A third-party USB filter driver is installed'
-    Info '驱动 driver' ($suspicious -join ', ')
-    Note '它会在 VirtualBox 接管设备时阻止交接，导致虚拟机里看不到手柄' `
-         'It blocks VirtualBox from detaching the device, so the guest never sees it.'
-    Note '特征：设备列表里这台没有 Product 行' `
-         'Symptom: this device has no "Product:" line in list usbhost.'
-    Note '请在杀毒软件里关闭「设备管控 / USB 设备监控」，或把 1FC9:0135 加入信任' `
-         'Turn off "device control / USB monitoring" in your antivirus, or trust 1FC9:0135.'
-    Note '仅退出托盘图标无效，内核驱动仍在运行' `
-         'Exiting the tray icon is not enough - the kernel driver keeps running.'
-    Write-Host ''
-    Write-Host '         ' -NoNewline
-    Write-Host '处理后按回车继续 / press Enter once done: ' -NoNewline -ForegroundColor Gray
-    try { Read-Host | Out-Null } catch { Write-Host '' }
-} else {
-    OK '环境就绪' 'environment ready'
-}
+OK '环境就绪' 'environment ready'
 
 # ------------------------------------------------------------- step 2 / 4 ---
 if (-not $DryRun) {
@@ -236,10 +200,10 @@ if (-not $DryRun) {
             if ($null -eq $blockedSince) {
                 Warn '设备已插入，但 VirtualBox 读不到它的描述符' `
                      'The device is plugged in, but VirtualBox cannot read its descriptors'
-                Note '这通常是杀毒软件拦住了，不是手柄的问题' `
-                     'Usually the antivirus, not the controller.'
-                Note '请关闭该功能后拔出重插；此处再等 30 秒' `
-                     'Turn it off, then unplug and replug. Waiting 30s.'
+                Note '这是这一次的枚举状态异常，不是手柄的问题' `
+                     'This is a bad enumeration, not a damaged controller.'
+                Note '请拔出线，按住 ⋯ 重新插入；此处再等 30 秒' `
+                     'Unplug, hold ⋯ and plug back in. Waiting 30s.'
                 Write-Host ''
                 $blockedSince = Get-Date
             } elseif (((Get-Date) - $blockedSince).TotalSeconds -gt 30) {
@@ -261,8 +225,10 @@ if (-not $DryRun) {
         Write-Host ''
         if ($state.State -eq 'BLOCKED') {
             Err '设备在位，但 VirtualBox 无法接管' 'The controller is there, but VirtualBox cannot open it'
-            Note '先关闭杀毒软件的设备管控，再拔出重插' `
-                 'Turn off the antivirus device control, then unplug and replug.'
+            Note '把线拔出，按住 ⋯ 重新插入' `
+                 'Unplug the cable, hold ⋯ and plug it back in.'
+            Note '若仍无改善，长按 Stadia 键关机后再试（电池供电，拔线不等于断电）' `
+                 'If that fails, power it off with the Stadia button first (a battery keeps it alive).'
         } else {
             Err '没有出现 1FC9:0135 设备' 'No 1fc9:0135 device appeared'
             Note '要在插入的瞬间按住 ⋯，而不是插好之后再按' `

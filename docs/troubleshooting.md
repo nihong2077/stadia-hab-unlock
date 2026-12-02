@@ -18,74 +18,54 @@ writes to `%TEMP%\stadia-unlock.log` instead).
 
 Log stops after `[unlock] start`, `VBoxManage list usbhost` says
 `Current State: Captured`, Windows still lists the device, and the guest's
-`/sys/bus/usb/devices` has only the root hubs. VirtualBox is failing to detach
-the device from the host driver, so nothing ever reaches the guest.
+`/sys/bus/usb/devices` has only the root hubs.
 
-Three tell-tale signs, all from the same cause:
-
-- `VBoxManage list usbhost` shows **no `Product:` line** for the controller,
-  even though every other device has one.
-- Manual attach fails with `USB device ... is busy with a previous request`.
-- `VBoxSVC.log` (in `%USERPROFILE%\.VirtualBox\`) contains
-  `state 'CapturingForVM[Detach]'`.
-
-#### Cause: a USB filter driver from security software
-
-Antivirus / endpoint protection products register an **upper filter driver on the
-whole USB device class** and inspect every device as it is attached. VirtualBox
-asks that driver to release the device, the request never completes, and the
-capture hangs in `CapturingForVM[Detach]` forever.
-
-The driver name differs per product, so look for anything unexpected in the USB
-class filters:
-
-```powershell
-$k = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{36fc9e60-c465-11cf-8056-444553540000}'
-(Get-ItemProperty $k).UpperFilters
-```
-
-A clean Windows machine usually has nothing there (or only `usbstor`). Anything
-else is a device monitor belonging to a security product — names containing
-`devmon` or `usbflt` are the usual pattern. Confirm it is loaded:
-
-```powershell
-Get-CimInstance Win32_SystemDriver |
-  Where-Object { $_.Name -like '*devmon*' } |
-  Select-Object Name, State, StartMode
-```
-
-`usbipd` reports the same thing as `Unknown USB filter '<name>' may be
-incompatible with this software`. **Exiting the tray icon is not enough** — the
-kernel driver stays loaded (`State: Running`) and keeps blocking the detach.
-
-Fix, in this order:
-
-1. In the security software, turn off its **device control / USB device
-   monitoring** feature, or add `1FC9:0135` to its trusted-device list. No reboot
-   needed; the filter stops vetoing immediately.
-2. **Unplug and replug the controller** while holding ⋯. This makes
-   `VBoxUSBMon` throw away the stale device object that is still stuck in
-   `CapturingForVM`.
-3. Run the launcher again.
-
-You know it worked when the passthrough is real — not merely "Captured":
+The tell is one missing line in the listing:
 
 ```
-Product:            FR Blank RT Family              <- string descriptors readable again
+VendorId:           0x1fc9 (1FC9)
+ProductId:          0x0135 (0135)
 Manufacturer:       NXP SemiConductors Inc
+Product:            FR Blank RT Family      <- absent when this happens
 Current State:      Captured
+```
+
+Every other device on the host has a `Product:` line. When this one does not,
+VirtualBox cannot open it either, so it never gets detached from Windows and
+never reaches the guest. A manual `controlvm ... usbattach` then fails with
+`busy with a previous request`, and `VBoxSVC.log` shows
+`state 'CapturingForVM[Detach]'`.
+
+This is a **bad enumeration on the controller side**, not a host problem, and
+not a driver conflict. It survives restarting VirtualBox and `VBoxSVC`, because
+the stale device object lives in the `VBoxUSBMon` kernel driver.
+
+#### Fix
+
+1. **Unplug the cable, hold ⋯, plug it back in.** This is what clears it.
+2. If that is not enough, **power the controller off first**: hold the Stadia
+   button for about four seconds until the light goes out, wait a few seconds,
+   then hold ⋯ and plug in. Unplugging the cable does not power-cycle it — the
+   battery keeps the MCU running and preserves the half-finished USB state.
+
+Check before running the launcher again:
+
+```
+Product:            FR Blank RT Family              <- readable again
+Current State:      Captured                        <- and actually taken over
 Address:            \\?\usb#vid_80ee&pid_cafe#...   <- VBox's virtual ID, i.e. detached from Windows
 ```
 
-and the serial log reaches `see hidraw0 HID_ID=0003:00001FC9:00000135`.
+The serial log should then reach `see hidraw0 HID_ID=0003:00001FC9:00000135`.
 
-If the feature cannot be turned off, stop the driver loading and reboot:
+#### What it is not
 
-```powershell
-sc.exe config <driver-name> start= disabled     # admin; back to start= boot
-```
+Tested on the same machine with antivirus running and its USB device monitoring
+**enabled**: the controller passed through normally, `hidraw0` appeared in the
+guest, and the payload was written. Security software is not the cause — do not
+disable it on account of this tool.
 
-#### If no security software is involved
+#### If it still fails
 
 Two quick controls separate the remaining cases:
 
