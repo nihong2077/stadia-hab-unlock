@@ -2,9 +2,11 @@
 
 [中文](#中文) · [English](#english)
 
-Unlock the Google Stadia Controller's secure boot (NXP HAB) from Windows —
-with a 24 MB Linux VM that does the one thing Windows refuses to. / 用一台 24 MB
-的 Linux 虚拟机解开 Stadia 手柄的安全启动（NXP HAB），只在 Windows 上需要这台虚拟机。
+Unlock the Google Stadia Controller's secure boot (NXP HAB) from Windows, by
+working around the two things Windows will not do: send a 2047-byte HID report,
+and run the unlock payload without the antivirus eating it. / 用一台 24 MB 的
+Linux 虚拟机解开 Stadia 手柄的安全启动（NXP HAB），绕开 Windows 的两道坎：
+发不出 2047 字节的 HID 报文，以及解锁脚本会被杀毒软件判成病毒。
 
 ![虚拟机写完载荷后设备变成 FR Blank](docs/flow.svg)
 
@@ -12,16 +14,31 @@ with a 24 MB Linux VM that does the one thing Windows refuses to. / 用一台 24
 
 ## 中文
 
-给 **Google Stadia 手柄**解开安全启动（NXP HAB）。Windows 的 HID 协议栈按报告
-描述符校验长度（这台设备只声明 1024 字节数据），而解锁要一次写入 **2047 字节**，
-所以宿主机上（包括浏览器）发不出去。Linux 的 `hidraw` 不看描述符长度，写多少
-字节就下发多少字节。于是这个方案的核心就一句话：**开一台 24 MB 的 Tiny Core
-Linux，把设备交给它，写完关机。**
+给 **Google Stadia 手柄**解开安全启动（NXP HAB）。在 Windows 上有两道坎，
+这个项目存在的全部理由就是同时绕开它们：
 
-**实测状态**：v1.0.1 已在一台真实手柄上跑通整条链路 —— Windows 抓设备、
-VirtualBox 交付、guest 里出现 `hidraw0`、串口输出 `written to hidraw0`。
-唯一没有复现过的，是「`SP` 变成 `FR`」这个熔丝跳变本身（手上只有已解锁的设备，
-而熔丝不可逆、不能反着验）。踩到的坑都写进 [docs/troubleshooting.md](docs/troubleshooting.md) 了。
+**坎一 · 长报文发不出去。** 解锁要一次性写入 **2047 字节**的 HID 报告。Windows 的
+HID 协议栈按报告描述符校验长度，而这颗芯片只声明 1024 字节（`OutputReportByteLength`
+= 1025），所以宿主机上——浏览器 WebHID、WebUSB、普通 HID 库——**一个都发不出去**。
+这不是权限问题，是协议栈写死的行为。
+
+**坎二 · 解锁脚本被杀毒软件判成病毒。** 那段 SDP overrun 载荷的宿主侧脚本（Python
+或打包后的可执行文件），落地就会被启发式引擎拦下：删文件、隔离、或者直接拒绝执行
+（`HEUR:Trojan/Python.ShellLoader` 这一类）。要求每个用户先去加白名单，等于没做。
+详见 [payload/README.md](payload/README.md)。
+
+**一台 24 MB 的虚拟机同时解决这两件事：**
+
+- guest 里是 Linux 的 `hidraw`，**不看描述符长度**，2047 字节照发；
+- 载荷和脚本都在 guest 里跑，**宿主的杀毒软件扫不到它**。
+
+用完虚拟机自己关机，宿主机上什么都不留。所以这台虚拟机不是"为了方便"，
+是这个方案在 Windows 上唯一能成立的形式。
+
+**实测状态**：已在真实手柄上跑通整条链路 —— Windows 抓设备、VirtualBox 交付、
+guest 里出现 `hidraw0`、串口输出 `written to hidraw0`。唯一没有复现过的，是
+「`SP` 变成 `FR`」这个熔丝跳变本身（手上只有已解锁的设备，而熔丝不可逆、不能反着验）。
+踩到的坑都写进 [docs/troubleshooting.md](docs/troubleshooting.md) 了。
 
 > **这一步烧的是 eFuse，永久不可逆。**
 > `FIELD_RETURN` 会把 MCU 变成「field return」状态：可以启动未签名固件、SWD 可调试、
@@ -112,10 +129,10 @@ isolinux ──▶ /boot/vmlinuz64 + corepure64.gz
 |---|---|
 | WebHID / 浏览器 | **不行。** Chrome 按描述符校验，封顶 1025 字节。 |
 | WebUSB | **不行。** HID 类接口属于受保护接口类，`claimInterface` 直接被拒。 |
-| WinUSB + libusb（Zadig） | 能发，但要换设备驱动，换完设备在 Windows 里「消失」，杀软容易拦。 |
+| WinUSB + libusb（Zadig） | 能发，但要换设备驱动，换完设备在 Windows 里「消失」；这种组合本身也更容易被杀软重点照顾。 |
 | QEMU + UsbDk | UsbDk 是 2021 年前的内核驱动，签名时效和 Win11 兼容有风险。 |
 | QEMU + WinUSB 便携包 | 同样要换驱动，误报率更高。 |
-| **VirtualBox USB 过滤器** | **可以。** 随官方签名安装器一起装，不换驱动，杀软放行。 |
+| **VirtualBox USB 过滤器** | **可以。** 随官方签名安装器一起装，不换驱动；载荷只存在于 guest 的 ramdisk 里，宿主杀软**根本看不到它**。 |
 
 代价是一次安装 VirtualBox。熔丝烧断之后，后面每次刷固件都走正常的 WebHID 通道。
 细节见 [docs/why-a-vm.md](docs/why-a-vm.md)。
@@ -194,16 +211,33 @@ GPL-3.0-or-later。见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE) —— 载荷是 
 
 ## English
 
-Unlock the **Google Stadia Controller**'s secure boot (NXP HAB) from Windows —
-with a 24 MB Linux VM that does the one thing Windows refuses to.
+Unlock the **Google Stadia Controller**'s secure boot (NXP HAB) from Windows, by
+working around the two things Windows will not do.
 
-The controller's MCU ships with High Assurance Boot closed. The known SDP
-overrun needs a **single 2047-byte HID report**, which Windows cannot send: its
-HID stack validates every report against the report descriptor, and this device
-declares 1024 bytes. Linux `hidraw` does not care. So instead of installing a
-kernel driver or a WinUSB stack, this boots a stock **Tiny Core Linux 16.2** in
-VirtualBox, hands it the controller through a USB filter, writes the payload and
-powers itself off — 12 seconds, one button.
+The controller's MCU ships with High Assurance Boot closed. There are two walls
+in the way on Windows, and this project exists to get around both at once:
+
+**Wall one — the report cannot be sent.** The known SDP overrun needs a **single
+2047-byte HID report**. Windows validates every report against the report
+descriptor, and this chip declares 1024 bytes (`OutputReportByteLength` = 1025).
+So from the host — WebHID in a browser, WebUSB, any HID library — it simply
+cannot go out. That is not a permissions problem, it is the stack.
+
+**Wall two — the payload gets flagged.** The host-side script that drives the
+overrun (Python, or a packed executable) trips heuristic engines the moment it
+lands: deleted, quarantined, or refused outright (`HEUR:Trojan/Python.ShellLoader`
+and friends). Telling every user to whitelist it first is not a distribution
+plan. See [payload/README.md](payload/README.md).
+
+**One 24 MB VM solves both:**
+
+- the guest has Linux `hidraw`, which **never looks at the descriptor** — 2047
+  bytes go out as 2047 bytes;
+- the payload and its driver run **inside the guest**, where the host's
+  antivirus cannot see them.
+
+The VM powers itself off and leaves nothing behind on the host. It is not a
+convenience wrapper — on Windows it is the only form this technique takes.
 
 **Verified**: v1.0.1 has been run end-to-end on a real controller — Windows
 captures it, VirtualBox hands it over, the guest creates `hidraw0`, and the
@@ -312,10 +346,10 @@ the only user-visible proof the fuse blew. Twelve seconds, once per controller.
 |---|---|
 | WebHID / browser | **No.** Chrome validates against the descriptor: 1025-byte cap. |
 | WebUSB | **No.** HID class interfaces are protected; `claimInterface` is refused. |
-| WinUSB + libusb (Zadig) | Works, but replaces the device driver, and the controller "disappears" from Windows afterwards. |
+| WinUSB + libusb (Zadig) | Works, but replaces the device driver, the controller "disappears" from Windows afterwards, and that combination draws far more scrutiny from AV heuristics. |
 | QEMU + UsbDk | UsbDk is a pre-2021 kernel driver; signing/Win11 lifetime risk. |
 | QEMU + WinUSB portable | Same driver swap, more false positives. |
-| **VirtualBox USB filter** | **Yes.** Official signed installer, no driver swap, AV leaves it alone. |
+| **VirtualBox USB filter** | **Yes.** Official signed installer, no driver swap — and the payload only ever exists on the guest's ramdisk, so the host's antivirus **never sees it at all**. |
 
 The trade-off is one VirtualBox install. You need it exactly once per
 controller — after the fuse is blown, every later firmware write goes through

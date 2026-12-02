@@ -2,10 +2,37 @@
 
 ## The one-sentence version
 
-The unlock needs to push **2047 bytes in a single HID output report**; Windows
-will not send a report longer than the device's report descriptor says it can
-be (1024 + 1 report-ID byte = 1025). Linux `hidraw` forwards whatever you write.
-So we borrow a Linux kernel for twelve seconds.
+The unlock has to do two things Windows will not allow: push **2047 bytes in a
+single HID output report** (the host stack refuses anything longer than the
+descriptor's 1024 + 1), and run a payload that **antivirus deletes on sight**.
+A twelve-second Linux guest does both without asking the host for permission.
+
+## Wall one: the report cannot be sent
+
+Windows will not send a report longer than the device's report descriptor says
+it can be (1024 + 1 report-ID byte = 1025). Linux `hidraw` forwards whatever you
+write. So we borrow a Linux kernel for twelve seconds.
+
+## Wall two: the payload gets flagged
+
+Handing someone a Python script (or a packed `.exe`) that forges kernel
+structures and overwrites a pointer in the BootROM is, from an antivirus'
+point of view, indistinguishable from handing them a loader. Static and
+behavioural engines both go for it — the usual verdict is a
+`HEUR:Trojan/Python.ShellLoader`-style family, and the file is deleted or
+quarantined before it runs:
+
+```
+Note that some antivirus products delete `main.py` on execution
+(HEUR:Trojan/Python.ShellLoader and friends).
+                                        — payload/README.md
+```
+
+Whitelisting an unsigned shellcode loader is a non-starter as a distribution
+strategy: it trains users to click through exactly the dialog they should not,
+and half of them will not find the setting. Running the payload inside a guest
+sidesteps the question — the host's scanner never sees the file, because the
+file only exists on a ramdisk that is destroyed with the VM.
 
 ## Where the number comes from
 
