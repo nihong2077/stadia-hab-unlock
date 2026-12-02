@@ -14,10 +14,28 @@ writes to `%TEMP%\stadia-unlock.log` instead).
 | `written to hidraw0` | Payload delivered | If the device still says `SP Blank`, see "fuse did not blow" |
 | `timeout, no 1fc9:0135 hidraw` | 120 s without the device | The controller was not in SDP mode when the VM started |
 
+### "Captured", but the guest never sees it
+
+Log stops after `[unlock] start`, `VBoxManage list usbhost` says
+`Current State: Captured`, Windows still lists the device, and the guest's
+`/sys/bus/usb/devices` has only the root hubs. VirtualBox is failing to detach
+the device from the host driver, so nothing ever reaches the guest.
+
+Two quick controls separate the cases:
+
+- A **full-speed** HID device (a wireless mouse receiver, say) on the same port
+  passes through fine → the VM, the filter and the image are all working.
+- A **high-speed** device (a webcam) also fails, with the Extension Pack
+  installed → this host's VirtualBox cannot attach high-speed devices at all.
+  That is a host/USB-controller problem, not something the image can fix.
+
+Workarounds: a port directly on the motherboard rather than a hub or front
+panel, a different cable, or another machine. `--dry-run` still verifies
+everything on the software side.
+
 ## The guest never sees the controller
 
 In order of likelihood:
-
 1. **The controller was not in SDP mode.** It has to be *plugged in while
    holding* the Options button (⋯, the left of the two dot-buttons). Windows
    should list it as `SP Blank RT Family`. If it lists as the normal controller

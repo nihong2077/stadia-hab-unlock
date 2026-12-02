@@ -141,6 +141,7 @@ docs/                    设计说明、Windows HID 那堵墙、排错
 |---|---|
 | `no 1fc9:0135 device` | 没进 SDP 模式。**按住 ⋯** 再插线，确认设备名是 `SP Blank RT Family`。 |
 | 卡在启动、日志一行都没有 | VirtualBox 没抢到设备：别经过 USB Hub，关掉其他会抓 USB 的软件。 |
+| 日志停在 `[unlock] start`，guest 里没有设备 | 宿主机把设备标成 captured 却交不进去，通常是 USB 高速通道的问题（有些机器上 VBox 挂不上任何 high-speed 设备，装扩展包也一样）。换机箱后面板直连的口、换根线再试。 |
 | `written to hidraw0` 但还是 `SP Blank` | 载荷进去了但熔丝没烧断。重新进 SDP 再跑一次；对照哈希确认 `payload.bin` 没被改。 |
 | 虚拟机起不来 | VirtualBox 版本太老或没开嵌套虚拟化。先跑 `--dry-run`，日志在 `%TEMP%\stadia-unlock\serial.log`。 |
 
@@ -306,6 +307,7 @@ docs/                    design notes, the Windows-HID writeup, troubleshooting
 |---|---|
 | `no 1fc9:0135 device` | Not in SDP mode. Hold **⋯** while plugging in; check for `SP Blank RT Family`. |
 | stuck at "booting", no log lines | VirtualBox never got the USB device — another USB grabber (phone tools, VM software) or a hub in between. |
+| log stops after `[unlock] start` | The host marked the device `Captured` but never handed it to the guest. On some machines VirtualBox cannot attach *any* high-speed device (the Extension Pack does not help). Try a port directly on the motherboard, or another cable. |
 | `written to hidraw0` but still `SP Blank` | Payload accepted, fuse did not blow. Re-enter SDP mode and run again; check `payload.bin` against the hash above. |
 | VM will not start | VirtualBox too old, or nested virtualization off. Try `--dry-run` and read `%TEMP%\stadia-unlock\serial.log`. |
 
