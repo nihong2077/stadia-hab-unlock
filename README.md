@@ -52,9 +52,9 @@ VirtualBox 交付、guest 里出现 `hidraw0`、串口输出 `written to hidraw0
 成功后设备名会变成 `SP Blank RT Family`，VID:PID 为 `1FC9:0135`。
 装好 VirtualBox 的前提下，`unlock.bat /dry` 之外可以用设备管理器确认。
 
-**卡在这个状态出不来怎么办**：长按中间的 **Stadia** 键约 4 秒强制关机；
-再按一下开机，然后再关机，重新从第 1 步开始。手柄是电池供电，**拔线不等于断电**，
-所以按键顺序错了之后，光拔插是回不到正常状态的。
+**卡在这个状态出不来怎么办**：**先把线拔掉**，再长按中间的 **Stadia** 键约 4 秒强制关机；
+然后按一下开机、再关机，回到第 1 步重来。手柄是电池供电，**拔线不等于断电**，
+所以顺序按错之后，光拔插是回不到正常状态的。
 
 两条命令行用法：
 
@@ -246,11 +246,11 @@ controller is detected and the script exits** without touching the fuse.
 
 The device then enumerates as `SP Blank RT Family`, VID:PID `1FC9:0135`.
 
-**If it gets stuck in that mode**: hold the centre **Stadia** button for about
-four seconds to force it off; press it once to power on, then power off again,
-and start over from step 1. The controller runs on a battery, so **unplugging
-the cable is not a power cycle** — once the key sequence has gone wrong, pulling
-the plug will not bring it back to normal on its own.
+**If it gets stuck in that mode**: **unplug the cable first**, then hold the
+centre **Stadia** button for about four seconds to force it off; press it once
+to power on, power off again, and start over from step 1. The controller runs on
+a battery, so **unplugging alone is not a power cycle** — once the key sequence
+has gone wrong, pulling the plug will not bring it back to normal on its own.
 
 Command-line use:
 

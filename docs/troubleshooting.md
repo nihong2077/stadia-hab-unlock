@@ -45,11 +45,12 @@ the stale device object lives in the `VBoxUSBMon` kernel driver.
 1. **Redo the SDP sequence**: unplug the cable; hold ⋯ while plugging it back
    in, then release; press ⋯, Assistant, A and Y once each. That is what clears
    it, and it is the only thing that reliably did.
-2. If that is not enough, **power the controller off first**: hold the Stadia
-   button for about four seconds until the light goes out, wait a few seconds,
-   then press it once to power on, power off again, and repeat the sequence.
-   Unplugging the cable does not power-cycle it — the battery keeps the MCU
-   running and preserves the half-finished USB state.
+2. If that is not enough, **unplug the cable first**, then **power the controller
+   off**: hold the Stadia button for about four seconds until the light goes out,
+   wait a few seconds, press it once to power on, power off again, and repeat the
+   sequence from the top. Unplugging is not a power cycle — the battery keeps the
+   MCU running and preserves the half-finished USB state, which is why the
+   buttons have to be pressed while the cable is out.
 
 Check before running the launcher again:
 
@@ -90,9 +91,9 @@ In order of likelihood:
    back in, then release; then press each of **⋯, Assistant, A, Y** once.
    It should then appear as `SP Blank RT Family` (`1FC9:0135`). If it shows up
    under its normal name, the key sequence did not take — unplug and start over.
-   Stuck in SDP and unable to get out? Hold the centre **Stadia** button for
-   about four seconds to force it off, press it once to power on, power off
-   again, and repeat from the top. Unplugging does not power-cycle it.
+   Stuck in SDP and unable to get out? **Unplug the cable first**, then hold the
+   centre **Stadia** button for about four seconds to force it off, press it once
+   to power on, power off again, and repeat from the top.
 2. **Something else grabbed the USB device.** Phone managers, ADB, another
    hypervisor, a USB monitor, a controller remapper (DS4Windows, XOutput,
    Steam Input). Quit them; the VirtualBox filter needs an exclusive claim.

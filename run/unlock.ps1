@@ -189,8 +189,8 @@ if (-not $DryRun) {
          '2. Hold ⋯ (three dots, left) while plugging in, then release'
     Note '3. 依次按一下这四个键：⋯、Assistant、A、Y' `
          '3. Press each of these four keys once: ⋯, Assistant, A, Y'
-    Note '卡住出不来：长按 Stadia 键约 4 秒强制关机，再开机、关机，重新开始' `
-         'Stuck: hold Stadia for ~4s to force it off, power on, power off, start over'
+    Note '卡住出不来：先拔线，再长按 Stadia 键约 4 秒强制关机，然后开机、关机，重来' `
+         'Stuck: unplug first, hold Stadia ~4s to force it off, power on, power off, start over'
     Write-Host ''
 
     $deadline = (Get-Date).AddSeconds($Wait)
@@ -233,14 +233,14 @@ if (-not $DryRun) {
             Err '设备在位，但 VirtualBox 无法接管' 'The controller is there, but VirtualBox cannot open it'
             Note '按上面三步重来一遍（拔线 → 按住 ⋯ 插上松手 → 按四个键）' `
                  'Redo the three steps above: unplug, hold ⋯ while plugging in, then press the four keys'
-            Note '若仍无改善，长按 Stadia 键关机后再试（电池供电，拔线不等于断电）' `
-                 'If that fails, power it off with the Stadia button first (a battery keeps it alive).'
+            Note '仍无改善：先拔线，再长按 Stadia 键约 4 秒强制关机，然后重来' `
+                 'Still failing: unplug, hold Stadia ~4s to force it off, then start over'
         } else {
             Err '没有出现 1FC9:0135 设备' 'No 1fc9:0135 device appeared'
             Note '确认按顺序做了：拔线 → 按住 ⋯ 插上松手 → 按 ⋯、Assistant、A、Y' `
                  'Check the order: unplug, hold ⋯ while plugging in, then press ⋯, Assistant, A, Y'
-            Note '卡住了就长按 Stadia 键约 4 秒强制关机，再开机、关机，重新来' `
-                 'If it is stuck, hold Stadia for ~4s to force it off, then start over'
+            Note '卡住了：先拔线，再长按 Stadia 键约 4 秒强制关机，然后开机、关机，重来' `
+                 'If stuck: unplug, hold Stadia ~4s to force it off, then start over'
         }
         Note '未写入任何数据，熔丝未被改动' 'Nothing was written; the fuse is untouched.'
         Write-Host ''
