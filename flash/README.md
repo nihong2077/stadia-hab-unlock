@@ -39,9 +39,19 @@ python flash/serve.py
 没权限时点「读取手柄状态」会弹 Chrome 的设备列表，选那只手柄就行。弹层开着的时候每两秒
 自己再看一眼，插上/拔掉都能跟上。点「关闭」或者点弹层外面，就退回上一步。
 
-解锁区点「开始解锁」先过一个不可逆的确认弹窗，然后服务起子进程跑 `run/unlock.ps1`：
-脚本自己等设备、建虚拟机、写载荷、烧熔丝，串口输出实时回到卡片上的日志框。看到「解锁完成」
-之后拔线重插、**重新进一次 SDP**，再按页面上的「继续」刷固件。
+点「开始解锁」时，服务先查一遍环境（`GET /api/unlock/env`：VirtualBox、`unlock.iso`、
+`run/unlock.ps1`），缺东西当场弹窗讲清楚，不会等脚本跑起来才报错：
+
+| 缺什么 | 弹窗 |
+|---|---|
+| VirtualBox | 「先装 VirtualBox」+ 官方下载页链接；装完点「我装好了，重新检查」再查一遍 |
+| `unlock.iso` | 告诉你放 `run/` 或 `dist/`，或从 Releases 下载 |
+| `run/unlock.ps1` | 服务器上找不到脚本，解锁不可用 |
+
+环境齐了才过不可逆的确认弹窗，然后服务起子进程跑 `run/unlock.ps1`：脚本自己建虚拟机、
+把 `unlock.iso` 挂上去、等设备、写载荷、烧熔丝，用完关机并把虚拟机删掉——**不需要手动导入镜像，
+也不用碰虚拟机设置**。串口输出实时回到卡片上的日志框。看到「解锁完成」之后拔线重插、
+**重新进一次 SDP**，再按页面上的「继续」刷固件。
 
 卡片里写清了代价：熔丝烧断不可逆、要装 VirtualBox 7.x、本机不能是虚拟机/远程桌面、
 过程中别拔线别按键。退出码和卡片上给的提示是对应的：
@@ -64,8 +74,11 @@ python flash/serve.py
 | **＋ 选择本地固件…** | 下拉最后一项，从磁盘任意位置挑一个 `.bin` / `.img`，不用先拷进目录 |
 | **语言** | 中文 / English |
 
+下拉**默认停在「— 选择固件 —」**，不预选。第一步点「继续」时如果还没选，会停在这一步、
+把下拉框闪一下并提示先选——免得走到最后才发现要写的东西没定。
+
 选中的固件会替换掉页面本来要下载的那个文件——页面照旧走它自己的
-SDP → flashloader → 擦写 → 复位，只是字节换成了你选的那份。选好之后按页面上的「继续」开始写入。
+SDP → flashloader → 擦写 → 复位，只是字节换成了你选的那份。
 
 想回官方 Wi-Fi 固件，就在下拉里选 `gotham` 那份（`ota.*.gotham-pvt-*.bin`），
 它和别的镜像一样走这条流程。熔丝状态不受影响。
@@ -169,10 +182,21 @@ If permission has not been granted, that button opens Chrome's device list — p
 While the overlay is open it re-checks every two seconds, so plugging the controller in updates it.
 *Close*, or a click outside the card, goes back to the previous step.
 
-**Unlock now** goes through a one-way confirmation dialog, then the server spawns `run/unlock.ps1`:
-it waits for the device, builds the throwaway VM, writes the payload and burns the fuse, and the
-serial log streams into the card. When it says unlocked, unplug, replug, **re-enter SDP**, then
-press **Continue** to flash.
+**Unlock now** first asks the server what is installed (`GET /api/unlock/env`: VirtualBox,
+`unlock.iso`, `run/unlock.ps1`). Missing pieces are reported in a dialog up front, not after the
+script has already started:
+
+| Missing | Dialog |
+|---|---|
+| VirtualBox | *Install VirtualBox first*, with the official download link; after installing, press *I've installed it — check again* |
+| `unlock.iso` | tells you to put it in `run/` or `dist/`, or grab it from Releases |
+| `run/unlock.ps1` | the script is not on the server; unlocking is unavailable |
+
+With everything in place it goes through a one-way confirmation dialog, then the server spawns
+`run/unlock.ps1`: the script creates the throwaway VM, attaches `unlock.iso`, waits for the device,
+writes the payload and burns the fuse, then powers the VM off and deletes it. **You never import the
+image or touch the VM settings yourself.** The serial log streams into the card. When it says
+unlocked, unplug, replug, **re-enter SDP**, then press **Continue** to flash.
 
 The card spells out the cost: the fuse is permanent, VirtualBox 7.x is required, the machine must
 not be a VM or remote desktop, and nothing may be unplugged while it runs. Exit codes map to what
@@ -196,6 +220,10 @@ then the repo root.
 | **Firmware** | lists the `.bin` files in `flash/firmware/`, labelled stock / Bluetooth / custom |
 | **＋ choose a local image…** | last entry in the list; pick a `.bin` / `.img` from anywhere on disk |
 | **Language** | 中文 / English |
+
+The list **starts on “— choose firmware —”**, nothing pre-selected. Pressing Continue on step one
+without a choice keeps you there, flashes the dropdown and says so — better than finding out at the
+end that nothing was picked.
 
 The selected image replaces whatever file the page was going to download. Everything else —
 SDP → flashloader → erase → write → reset — is still the page's own code. Pick an image, then

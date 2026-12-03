@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import threading
 import webbrowser
@@ -88,6 +89,63 @@ def find_unlock_script() -> Path | None:
         if cand.is_file():
             return cand
     return None
+
+
+VBOX_CANDIDATES = (
+    Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Oracle" / "VirtualBox" / "VBoxManage.exe",
+    Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Oracle" / "VirtualBox" / "VBoxManage.exe",
+)
+
+
+def find_vbox() -> Path | None:
+    for cand in VBOX_CANDIDATES:
+        if cand.is_file():
+            return cand
+    found = shutil.which("VBoxManage.exe") or shutil.which("VBoxManage")
+    return Path(found) if found else None
+
+
+def find_iso() -> Path | None:
+    """Same lookup order as run/unlock.ps1."""
+    cands = [
+        HERE.parent / "run" / "unlock.iso",
+        HERE.parent / "dist" / "unlock.iso",
+        HERE.parent / "unlock.iso",
+        Path.cwd() / "unlock.iso",
+    ]
+    for cand in cands:
+        if cand.is_file():
+            return cand
+    return None
+
+
+def environment() -> dict:
+    """What the page needs before it offers the unlock button."""
+    vbox = find_vbox()
+    version = None
+    if vbox:
+        try:
+            out = subprocess.run(
+                [str(vbox), "--version"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=10,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.name == "nt" else 0,
+            )
+            version = (out.stdout or "").strip() or None
+        except (OSError, subprocess.SubprocessError):
+            version = None
+    iso = find_iso()
+    return {
+        "vbox": vbox is not None,
+        "vboxPath": str(vbox) if vbox else None,
+        "vboxVersion": version,
+        "iso": iso is not None,
+        "isoPath": str(iso) if iso else None,
+        "script": find_unlock_script() is not None,
+    }
 
 
 class UnlockJob:
@@ -203,6 +261,10 @@ class Handler(SimpleHTTPRequestHandler):
 
         if route == "/api/firmware":
             self._json({"files": list_firmware()})
+            return
+
+        if route == "/api/unlock/env":
+            self._json(environment())
             return
 
         if route == "/api/unlock/status":

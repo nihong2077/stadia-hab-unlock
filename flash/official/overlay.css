@@ -56,6 +56,20 @@
   box-shadow: 0 0 0 2px rgba(138, 180, 248, 0.25);
 }
 
+/* 没选固件就点继续时闪一下，指个路 */
+.fwbar-select.need {
+  border-color: #fdd663;
+  box-shadow: 0 0 0 2px rgba(253, 214, 99, 0.35);
+  animation: fwbar-need 0.5s ease-in-out 3;
+}
+
+@keyframes fwbar-need {
+  50% {
+    border-color: #fdd663;
+    box-shadow: 0 0 0 4px rgba(253, 214, 99, 0.18);
+  }
+}
+
 .fwbar-select.lang {
   flex: 0 0 auto;
   max-width: none;
@@ -422,7 +436,17 @@ img[src*="Chrome_dialog"] {
   color: #9aa0a6;
 }
 
-.fwcard-list li {
+/* 运行环境那一行：齐了是灰的，缺东西变黄 */
+.fwcard-env {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #80868b;
+}
+
+.fwcard-env.warn {
+  color: #fdd663;
+}.fwcard-list li {
   margin: 3px 0;
 }
 
@@ -532,6 +556,26 @@ img[src*="Chrome_dialog"] {
   color: #bdc1c6;
 }
 
+.fwmodal-body p {
+  margin: 0 0 10px;
+}
+
+.fwmodal-body p:last-child {
+  margin-bottom: 0;
+}
+
+.fwmodal-body a {
+  display: inline-block;
+  margin-top: 12px;
+  color: #8ab4f8;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(138, 180, 248, 0.4);
+}
+
+.fwmodal-body a:hover {
+  border-bottom-color: #8ab4f8;
+}
+
 .fwmodal-actions {
   display: flex;
   justify-content: flex-end;
@@ -564,6 +608,17 @@ img[src*="Chrome_dialog"] {
 
 .fwmodal-btn.danger:hover {
   background: #e0453a;
+}
+
+.fwmodal-btn.primary {
+  border-color: #8ab4f8;
+  background: #8ab4f8;
+  color: #202124;
+}
+
+.fwmodal-btn.primary:hover {
+  background: #aecbfa;
+  border-color: #aecbfa;
 }
 
 @media (max-width: 720px) {

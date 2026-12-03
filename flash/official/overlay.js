@@ -30,9 +30,9 @@
     bt: ZH ? "蓝牙固件" : "Bluetooth firmware",
     custom: ZH ? "自定义" : "custom",
     customHint: ZH ? "自定义镜像：照样走页面的刷写流程，只是写入的字节换成你选的这份" : "custom image: same flashing flow, the bytes written are the ones you picked",
-    needPick: ZH ? "先在下面选一个固件，再点「继续」" : "pick a firmware image below, then press Continue",
+    needPick: ZH ? "还没选固件：先在下面挑一个，再点「继续」" : "no image picked yet — choose one below, then press Continue",
     badFile: ZH ? "这个文件读不出来，换一个试试" : "could not read that file — try another",
-    barHint: ZH ? "选好固件，再按页面上的「继续」开始写入" : "pick an image, then press Continue on the page",
+    barHint: ZH ? "先在下面选一个固件 —— 这一步就要定下来，最后写进去的就是它" : "pick a firmware image below first — this is what gets written at the end",
 
     // 状态卡
     stTag: ZH ? "状态" : "status",
@@ -91,6 +91,32 @@
     uNext: ZH ? "继续 →" : "Continue →",
     uNoScript: ZH ? "服务器没找到 run/unlock.ps1，解锁不可用。" : "run/unlock.ps1 was not found on the server; unlocking is unavailable.",
     uBusy: ZH ? "已经有一个解锁在跑了，等它结束。" : "an unlock is already running — wait for it to finish.",
+
+    // 环境
+    envChecking: ZH ? "正在检查运行环境…" : "checking the environment…",
+    envReady: ZH ? "unlock.iso 就绪" : "unlock.iso ready",
+    envNoVbox: ZH
+      ? "没检测到 VirtualBox —— 开始时会提示怎么装"
+      : "VirtualBox not found — starting will tell you how to install it",
+    envNoIso: ZH ? "缺少 unlock.iso" : "unlock.iso is missing",
+    envNoScript: ZH ? "服务器上找不到 run/unlock.ps1" : "run/unlock.ps1 is not on the server",
+
+    vboxTitle: ZH ? "先装 VirtualBox" : "Install VirtualBox first",
+    vboxLead: ZH
+      ? "解锁不在本机跑。脚本会临时建一台一次性虚拟机（256 MB 内存、没有网卡），把 unlock.iso 挂上去，写完载荷自动关机并删掉——你不需要手动导入镜像，也不用管虚拟机设置。"
+      : "The unlock does not run on this machine. The script creates a throwaway VM (256 MB, no network), attaches unlock.iso, writes the payload, then powers it off and deletes it. You never import the image or touch the VM settings yourself.",
+    vboxNeed: ZH
+      ? "现在缺的是 VirtualBox。装 7.x 版本，安装时一路默认即可；装完回到这里点「我装好了」。"
+      : "What is missing is VirtualBox. Install 7.x with the default options, come back and press “I've installed it”.",
+    vboxLink: ZH ? "打开 VirtualBox 下载页" : "Open the VirtualBox download page",
+    vboxRetry: ZH ? "我装好了，重新检查" : "I've installed it — check again",
+    vboxLater: ZH ? "稍后再说" : "Later",
+
+    isoTitle: ZH ? "缺少 unlock.iso" : "unlock.iso is missing",
+    isoLead: ZH
+      ? "解锁用的镜像没找到。把它放到 run/ 目录（和 unlock.ps1 放在一起），或者放到上一层的 dist/ 目录；也可以从 Releases 页面下载，或自己构建：python build/build_iso.py。"
+      : "The unlock image was not found. Put it next to run/unlock.ps1, or in the dist/ folder above it. You can also download it from Releases, or build it: python build/build_iso.py.",
+    isoOk: ZH ? "知道了" : "Got it",
   };
 
   var LOCAL = "__local__";
@@ -202,32 +228,10 @@
     more.textContent = S.local;
     sel.appendChild(more);
 
-    var saved = "";
-    try {
-      saved = localStorage.getItem("stadia-fw-file") || "";
-    } catch (e) {}
-
+    // 默认停在占位项：刷错固件代价太大，必须自己选一次。
+    // 只有刷新列表时才保留已经选中的那个（want）。
     var pick = "";
     for (var j = 0; j < files.length; j++) if (files[j].name === want) pick = want;
-    if (!pick) for (var k = 0; k < files.length; k++) if (files[k].name === saved) pick = saved;
-
-    if (!pick) {
-      var rank = function (f) {
-        var n = f.name.toLowerCase();
-        if (n.indexOf("pvt") >= 0 && n.indexOf("prod") >= 0) return 0;
-        if (n.indexOf("gotham-pvt") >= 0) return 1;
-        if (n.indexOf("pvt") >= 0) return 2;
-        if (f.kind === "bt") return 3;
-        if (f.kind === "stock") return 4;
-        return 5;
-      };
-      var best = -1;
-      for (var m = 0; m < files.length; m++) {
-        var r = rank(files[m]);
-        if (best < 0 || r < best) { best = r; pick = files[m].name; }
-      }
-    }
-    if (!pick && files.length) pick = files[0].name;
 
     sel.value = pick;
     choose(pick);
@@ -282,6 +286,7 @@
     poll: null,
     jumped: false,
     habDone: false,
+    env: null,        // { vbox, vboxVersion, iso, script } — 服务器报的环境
   };
 
   function currentStep() {
@@ -370,6 +375,7 @@
     renderCard();
     renderSteps();
     probeDevice();
+    fetchEnv(function () { renderCard(); });
   }
 
   function hideStage() {
@@ -392,6 +398,15 @@
     var btns = bar.querySelectorAll("button");
     if (!btns.length || t.closest("button") !== btns[btns.length - 1]) return;
 
+    // 第一步就把固件定下来：连手柄之前先知道要写什么，免得走到最后才发现没选
+    if (U.step === 0 && !current) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      setHint(S.needPick, true);
+      flashSelect();
+      return;
+    }
+
     // 「进 DAP」那一步点继续：先别放行，把 HAB 这一小步插进去
     if (U.step === 1 && !U.habDone && stage && stage.hidden) {
       e.stopImmediatePropagation();
@@ -405,8 +420,19 @@
       e.stopImmediatePropagation();
       e.preventDefault();
       setHint(S.needPick, true);
-      if (sel) sel.focus();
+      flashSelect();
     }
+  }
+
+  /** 没选固件时把下拉框闪一下，告诉人该点哪儿。 */
+  function flashSelect() {
+    if (!sel) return;
+    sel.classList.add("need");
+    if (sel.focus) sel.focus();
+    clearTimeout(flashSelect.t);
+    flashSelect.t = setTimeout(function () {
+      sel.classList.remove("need");
+    }, 2000);
   }
 
   /* ---------------------------------------------------------- 解锁流程 */
@@ -462,6 +488,7 @@
     box.innerHTML =
       '<div class="fwcard-head"><span class="fwcard-warn"></span><h2 class="fwcard-title"></h2></div>' +
       '<p class="fwcard-lead"></p>' +
+      '<p class="fwcard-env"></p>' +
       '<ul class="fwcard-list"></ul>' +
       '<div class="fwcard-actions">' +
       '<button type="button" class="fwcard-btn"></button>' +
@@ -479,7 +506,7 @@
     }
     box.querySelector(".fwcard-btn").addEventListener("click", function () {
       if (U.state === "running") return;
-      askConfirm(startUnlock);
+      guardEnv(function () { askConfirm(startUnlock); });
     });
     row.querySelector(".fwcard-next").textContent = S.uNext;
     row.querySelector(".fwcard-next").addEventListener("click", forward);
@@ -510,6 +537,13 @@
 
     nameEl.textContent = U.name || (U.probe === "reading" ? S.stReading : S.stUnknown);
     mini.style.display = U.probe === "fr" ? "none" : "";
+
+    var envEl = el.querySelector(".fwcard-env");
+    if (envEl) {
+      envEl.textContent = envText();
+      var envBad = U.env && (!U.env.script || !U.env.vbox || !U.env.iso);
+      envEl.className = "fwcard-env" + (envBad ? " warn" : "");
+    }
 
     if (U.probe === "fr") verdict.textContent = U.jumped ? S.stJump : S.stFr;
     else if (U.probe === "sp") verdict.textContent = S.stSp;
@@ -607,6 +641,118 @@
       renderCard();
     };
     xhr.send("{}");
+  }
+
+  /* ------------------------------------------------------------ 运行环境 */
+
+  function fetchEnv(cb) {
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", "api/unlock/env");
+    xhr.onload = function () {
+      try {
+        U.env = JSON.parse(xhr.responseText);
+      } catch (e) {
+        U.env = null;
+      }
+      if (cb) cb(U.env);
+    };
+    xhr.onerror = function () {
+      if (cb) cb(null);
+    };
+    xhr.send();
+  }
+
+  function envText() {
+    if (!U.env) return S.envChecking;
+    if (!U.env.script) return S.envNoScript;
+    if (!U.env.vbox) return S.envNoVbox;
+    if (!U.env.iso) return S.envNoIso;
+    var v = String(U.env.vboxVersion || "").match(/^\d+\.\d+\.\d+/);
+    return "VirtualBox" + (v ? " " + v[0] : "") + " · " + S.envReady;
+  }
+
+  /** 开始解锁之前先看服务器那边齐不齐；缺东西就弹窗讲清楚，别等脚本退出了才说。 */
+  function guardEnv(onOk) {
+    fetchEnv(function (env) {
+      if (!env) { onOk(); return; }         // 服务器没回应，别把路堵死
+      if (!env.script) {
+        showNotice({ title: S.vboxTitle, body: [S.envNoScript], ok: S.isoOk });
+        return;
+      }
+      if (!env.vbox) { noticeVbox(); return; }
+      if (!env.iso) { noticeIso(); return; }
+      onOk();
+    });
+  }
+
+  function noticeVbox() {
+    showNotice({
+      title: S.vboxTitle,
+      body: [S.vboxLead, S.vboxNeed],
+      link: { text: S.vboxLink, href: "https://www.virtualbox.org/wiki/Downloads" },
+      cancel: S.vboxLater,
+      ok: S.vboxRetry,
+      onOk: function () {
+        // 装完再查一次；还缺就再弹，用户点「稍后再说」可以退出去
+        guardEnv(function () { askConfirm(startUnlock); });
+      },
+    });
+  }
+
+  function noticeIso() {
+    showNotice({ title: S.isoTitle, body: [S.isoLead], ok: S.isoOk });
+  }
+
+  /** 通用提示框：标题 + 若干段正文 + 可选链接 + 一到两个按钮。 */
+  function showNotice(o) {
+    var m = document.createElement("div");
+    m.className = "fwmodal";
+    m.innerHTML =
+      '<div class="fwmodal-box" role="dialog" aria-modal="true">' +
+      '<h3 class="fwmodal-title"></h3>' +
+      '<div class="fwmodal-body"></div>' +
+      '<div class="fwmodal-actions">' +
+      '<button type="button" class="fwmodal-btn" data-act="no"></button>' +
+      '<button type="button" class="fwmodal-btn primary" data-act="ok"></button>' +
+      "</div></div>";
+
+    m.querySelector(".fwmodal-title").textContent = o.title || "";
+    var body = m.querySelector(".fwmodal-body");
+    for (var i = 0; i < (o.body || []).length; i++) {
+      var p = document.createElement("p");
+      p.textContent = o.body[i];
+      body.appendChild(p);
+    }
+    if (o.link) {
+      var a = document.createElement("a");
+      a.href = o.link.href;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = o.link.text;
+      body.appendChild(a);
+    }
+
+    var no = m.querySelector('[data-act="no"]');
+    var ok = m.querySelector('[data-act="ok"]');
+    if (o.cancel) no.textContent = o.cancel;
+    else no.style.display = "none";
+    ok.textContent = o.ok || "OK";
+
+    function close() {
+      if (m.parentNode) m.parentNode.removeChild(m);
+      document.removeEventListener("keydown", onKey);
+    }
+    function onKey(e) {
+      if (e.key === "Escape") close();
+    }
+    m.addEventListener("click", function (e) {
+      var act = e.target && e.target.getAttribute && e.target.getAttribute("data-act");
+      if (e.target === m || act === "no") close();
+      if (act === "ok") { close(); if (o.onOk) o.onOk(); }
+    });
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(m);
+    ok.focus();
   }
 
   function askConfirm(onOk) {
