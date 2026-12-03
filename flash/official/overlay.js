@@ -43,7 +43,9 @@
     stRead: ZH ? "读取手柄状态" : "Read controller state",
     stSp: ZH ? "没解锁（SP）—— 熔丝还没烧，得先解锁才能写非官方固件。" : "Not unlocked (SP) — the fuse is intact; unlock before writing unofficial firmware.",
     stFr: ZH ? "已解锁（FR）—— 不用再烧一次，直接进刷写。" : "Unlocked (FR) — nothing to burn, go straight to flashing.",
-    stOther: ZH ? "认不出这个名字，先当没解锁处理。" : "Unrecognised name — treating it as not unlocked.",
+    stOther: ZH
+      ? "这只手柄不在 DAP 模式（名字对不上）。先回上一步：拔线 → 按住 ⋯ 插上 → 按 ⋯、Assistant、A、Y，再点「读取手柄状态」。"
+      : "This controller is not in DAP mode (the name does not match). Go back a step: unplug, hold ⋯ while plugging in, press ⋯, Assistant, A, Y, then read it again.",
     stJump: ZH ? "已解锁，正在进入刷写…" : "unlocked — moving on to flashing…",
 
     // 解锁
@@ -84,6 +86,8 @@
       : "This cannot be undone. Once the fuse is blown the controller stops checking Google's signature and accepts any image, including one you built yourself. There is no undo and no way back to factory state.",
     uConfirmOk: ZH ? "我明白，开始解锁" : "I understand, unlock it",
     uConfirmNo: ZH ? "取消" : "Cancel",
+    uClose: ZH ? "关闭" : "Close",
+    uNext: ZH ? "继续 →" : "Continue →",
     uNoScript: ZH ? "服务器没找到 run/unlock.ps1，解锁不可用。" : "run/unlock.ps1 was not found on the server; unlocking is unavailable.",
     uBusy: ZH ? "已经有一个解锁在跑了，等它结束。" : "an unlock is already running — wait for it to finish.",
   };
@@ -276,6 +280,7 @@
     timer: null,
     poll: null,
     jumped: false,
+    habDone: false,
   };
 
   function currentStep() {
@@ -310,7 +315,7 @@
 
     if (U.probe === "fr" && !U.jumped) {
       U.jumped = true;
-      setTimeout(advance, 1500);
+      setTimeout(function () { if (!stage.hidden) forward(); }, 1600);
     }
   }
 
@@ -354,6 +359,43 @@
     if (btns.length) btns[btns.length - 1].click();
   }
 
+  /* ------------------------------------------------ 解锁 HAB 这一小步 */
+
+  /** 上一步（进 DAP）点「继续」时先别放行，把 HAB 这一小步插进去。 */
+  function showStage() {
+    if (!stage) return;
+    stage.hidden = false;
+    if (!U.card) stage.appendChild(buildCard());
+    renderCard();
+    renderSteps();
+    probeDevice();
+  }
+
+  function hideStage() {
+    if (stage) stage.hidden = true;
+    renderSteps();
+  }
+
+  /** 放行：真的去点页面那个「继续」，进下一步刷写。 */
+  function forward() {
+    U.habDone = true;
+    hideStage();
+    advance();
+  }
+
+  function guardNext(e) {
+    if (U.step !== 1 || U.habDone || !stage || !stage.hidden) return;
+    var t = e.target;
+    var bar = t && t.closest ? t.closest(".PanelBottomButtonBar__InnerContainer") : null;
+    if (!bar) return;
+    // 只有最右边那个（继续）算，别的按钮不管
+    var btns = bar.querySelectorAll("button");
+    if (!btns.length || t.closest("button") !== btns[btns.length - 1]) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    showStage();
+  }
+
   /* ---------------------------------------------------------- 解锁流程 */
 
   function codeText(code) {
@@ -390,10 +432,14 @@
     row.innerHTML =
       '<span class="fwcard-tag"></span>' +
       '<span class="fwcard-name"></span>' +
-      '<button type="button" class="fwcard-mini"></button>';
+      '<button type="button" class="fwcard-mini"></button>' +
+      '<button type="button" class="fwcard-next"></button>' +
+      '<button type="button" class="fwcard-close"></button>';
     row.querySelector(".fwcard-tag").textContent = S.stTag;
     row.querySelector(".fwcard-mini").textContent = S.stRead;
     row.querySelector(".fwcard-mini").addEventListener("click", requestDevice);
+    row.querySelector(".fwcard-close").textContent = S.uClose;
+    row.querySelector(".fwcard-close").addEventListener("click", hideStage);
 
     var verdict = document.createElement("p");
     verdict.className = "fwcard-verdict";
@@ -422,6 +468,8 @@
       if (U.state === "running") return;
       askConfirm(startUnlock);
     });
+    row.querySelector(".fwcard-next").textContent = S.uNext;
+    row.querySelector(".fwcard-next").addEventListener("click", forward);
 
     el.appendChild(row);
     el.appendChild(verdict);
@@ -456,9 +504,12 @@
     else if (U.probe === "none") verdict.textContent = S.stNone;
     else verdict.textContent = "";
 
-    // 解锁区只在「没解锁」的时候露出来
-    var showUnlock = U.probe === "sp" || U.probe === "other" || U.state !== "idle";
+    // 解锁区只在「没解锁」的时候露出来；名字对不上说明还没进 DAP，别乱烧
+    var showUnlock = U.probe === "sp" || U.state !== "idle";
     box.style.display = showUnlock ? "" : "none";
+
+    var next = el.querySelector(".fwcard-next");
+    next.style.display = U.probe === "fr" || U.state === "done" ? "" : "none";
 
     if (U.state === "running") {
       go.disabled = true;
@@ -641,14 +692,13 @@
       s[0] = 2;
     } else if (step === 1) {
       s[0] = 1;
-      if (U.probe === "fr" || U.state === "done") {
-        s[1] = 1;
-        s[2] = 1;
-      } else if (U.probe === "sp" || U.probe === "other" || U.state !== "idle") {
-        s[1] = 1;
-        s[2] = 2;
+      var open = stage && !stage.hidden;
+      if (!open) {
+        s[1] = 2;                     // 还在进 DAP 那一步
+      } else if (U.probe === "fr" || U.state === "done") {
+        s[1] = 1; s[2] = 1;           // 烧过了 / 本来就烧过
       } else {
-        s[1] = 2;
+        s[1] = 1; s[2] = 2;           // 正在做 HAB 这一小步
       }
     } else if (step === 2) {
       s[0] = s[1] = s[2] = 1;
@@ -675,36 +725,25 @@
     if (t === old) h1.textContent = ZH ? "刷入固件" : "Flash firmware";
   }
 
-  /** 按步骤挂卡片：只有「解锁」那一步接管界面。 */
+  /** 只跟步骤号：进 DAP 那一步（step 1）保持页面原样，HAB 等点了「继续」再弹。 */
   function syncStep() {
     var step = currentStep();
     if (step !== U.step) {
+      var was = U.step;
       U.step = step;
-      if (step === 1) U.jumped = false;
+      if (step === 1) { U.jumped = false; U.habDone = false; }
+      if (was === 1 || step !== 1) hideStage();
     }
     document.body.dataset.fwStep = step >= 0 ? String(step) : "";
-
-    if (!stage) return;
-    if (step !== 1) {
-      stage.hidden = true;
-      return;
-    }
-
-    stage.hidden = false;
-    if (!U.card) stage.appendChild(buildCard());
-    else if (U.card.parentNode !== stage) stage.appendChild(U.card);
-    renderCard();
     renderSteps();
-    probeDevice();
-    watchProbe();
   }
 
-  /** 解锁这一步停着不动时，隔两秒看一眼有没有插上手柄。 */
+  /** 卡片弹着的时候，隔两秒再看一眼手柄（插上/拔掉都能跟上）。 */
   function watchProbe() {
     if (U.poll) return;
     U.poll = setInterval(function () {
-      if (U.step !== 1) { clearInterval(U.poll); U.poll = null; return; }
-      if (U.probe !== "none") return;
+      if (!stage || stage.hidden) { clearInterval(U.poll); U.poll = null; return; }
+      if (U.probe !== "none" && U.probe !== "other") return;
       if (!navigator.hid || !navigator.hid.getDevices) return;
       navigator.hid.getDevices().then(function (list) {
         var d = controllerIn(list);
@@ -776,6 +815,10 @@
       stage = document.createElement("div");
       stage.className = "fwstage";
       stage.hidden = true;
+      // 点卡片外面 = 关掉，回到上一步
+      stage.addEventListener("click", function (e) {
+        if (e.target === stage) hideStage();
+      });
     }
     if (!document.body.contains(stage)) document.body.appendChild(stage);
     ensureSteps();
@@ -808,6 +851,9 @@
       childList: true,
       subtree: true,
     });
+
+    // 「进 DAP」那一步点继续时先拦住，把 HAB 这一小步插进去
+    document.addEventListener("click", guardNext, true);
 
     keepInFlow();
     setInterval(keepInFlow, 900);

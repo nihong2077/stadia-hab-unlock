@@ -24,18 +24,20 @@ python flash/serve.py
 服务同时负责调起解锁脚本，所以它得能看见 `run/unlock.ps1`（仓库布局里就在上一层）。
 找不到时启动那行会打印 `[!] run/unlock.ps1 not found`，页面上的解锁按钮会直接报错。
 
-### 第二步：解锁 HAB（先看手柄是什么状态）
+### 第三步：解锁 HAB（在「进 DAP」那一步点继续之后）
 
-走到「解锁」这一步，页面会从 Chrome 里读手柄（WebHID，`1FC9:0135`），把结果写在状态卡上：
+前两步还是谷歌原来的样子：插上手柄验证、拔线按住 **⋯** 插上再按那四个键进 DAP（SDP，
+`1FC9:0135`）。点这一步的「继续」时先不往下走，而是弹出 HAB 的弹层，从 Chrome 里读手柄：
 
-| 读到的名字 | 含义 | 卡片做什么 |
+| 读到的名字 | 含义 | 弹层做什么 |
 |---|---|---|
 | `SP …` | 熔丝还在，没解锁 | 展开解锁区（警告 + 告诫 + 按钮 + 日志） |
-| `FR …` | 已经解锁过 | 只留一行绿的「已解锁」，1.5 秒后自动进下一步 |
-| 读不到 | 没插、不在 SDP、或没给过权限 | 提示先按三步进 SDP，再点「读取手柄状态」 |
+| `FR …` | 已经解锁过 | 一行绿的「已解锁」，1.6 秒后自动进下一步，也可以直接点「继续」 |
+| 其它名字 | 还没进 DAP | 提示回上一步做那三步，不给解锁按钮 |
+| 读不到 | 没插、或没给过权限 | 提示先按三步进 DAP，再点「读取手柄状态」 |
 
-没权限时点「读取手柄状态」会弹 Chrome 的设备列表，选那只手柄就行。卡片停在这一步时会
-每两秒自己再看一眼，插上手柄就会更新。
+没权限时点「读取手柄状态」会弹 Chrome 的设备列表，选那只手柄就行。弹层开着的时候每两秒
+自己再看一眼，插上/拔掉都能跟上。点「关闭」或者点弹层外面，就退回上一步。
 
 解锁区点「开始解锁」先过一个不可逆的确认弹窗，然后服务起子进程跑 `run/unlock.ps1`：
 脚本自己等设备、建虚拟机、写载荷、烧熔丝，串口输出实时回到卡片上的日志框。看到「解锁完成」
@@ -106,8 +108,10 @@ python flash/make_zh.py
 
 - **Chrome 设备选择框那几张插图是英文的**。它们按语言分文件（`Chrome_dialog_Verify_en-US.svg`
   之类），存档里没有中文版。中文页会按 `<html lang>` 去请求 `…_zh-CN.svg`，`serve.py`
-  遇到这种 404 就拿 `_en-US` 那张顶上。不过「连接」和「刷写」两步的插图本来就被我们收起来了，
-  实际看不到。
+  遇到这种 404 就拿 `_en-US` 那张顶上。
+- **那张「Chrome 设备列表」演示图被整个藏掉了**（`img[src*="Chrome_dialog"]`）：它讲的是
+  谷歌自己的界面，还带 `stadia.google.com` 字样，跟我们要做的操作没关系。手柄、按键、
+  插线那些演示图都照常显示。
 - **图标字体（Google Symbols）离线加载不到**，所以带图标的按钮只显示文字，
   `overlay.css` 里把会退化成 "schedule" 这类原文的图标位藏掉了。
 
@@ -146,19 +150,23 @@ The server also starts the unlock script, so it must be able to see `run/unlock.
 layout that is one level up). When it cannot, startup prints `[!] run/unlock.ps1 not found` and the
 unlock button reports the error.
 
-### Step two: unlock HAB (read the state first)
+### Step three: unlock HAB (after Continue on the DAP step)
 
-On the "Unlock" step the page reads the controller out of Chrome (WebHID, `1FC9:0135`) and puts the
-answer on a status card:
+The first two stages are still Google's own: plug the controller in and verify it, then unplug, hold
+**⋯** while plugging in and press the four keys to enter DAP (SDP, `1FC9:0135`). Pressing
+**Continue** there does not advance yet — it opens the HAB overlay, which reads the controller out
+of Chrome:
 
-| Name read back | Meaning | What the card does |
+| Name read back | Meaning | What the overlay does |
 |---|---|---|
 | `SP …` | fuse intact, not unlocked | opens the unlock section (warning, caveats, button, log) |
-| `FR …` | already unlocked | one green line, then moves on by itself after 1.5 s |
-| nothing | unplugged, not in SDP, or never granted | tells you to enter SDP first, then press *Read controller state* |
+| `FR …` | already unlocked | one green line, moves on by itself after 1.6 s, or press Continue |
+| anything else | not in DAP yet | tells you to redo the three steps; no unlock button |
+| nothing | unplugged, or never granted | tells you to enter DAP first, then press *Read controller state* |
 
 If permission has not been granted, that button opens Chrome's device list — pick the controller.
-While the step sits there it re-checks every two seconds, so plugging the controller in updates it.
+While the overlay is open it re-checks every two seconds, so plugging the controller in updates it.
+*Close*, or a click outside the card, goes back to the previous step.
 
 **Unlock now** goes through a one-way confirmation dialog, then the server spawns `run/unlock.ps1`:
 it waits for the device, builds the throwaway VM, writes the payload and burns the fuse, and the
@@ -230,7 +238,10 @@ Two rough edges, stated plainly:
 - **The Chrome device-picker illustrations stay English.** They are per-locale SVGs
   (`Chrome_dialog_Verify_en-US.svg` and friends) and the archive has no Chinese one. The Chinese
   page asks for `…_zh-CN.svg` because of `<html lang>`, so `serve.py` falls back to the `_en-US`
-  file on that 404. Both steps that used them are hidden anyway.
+  file on that 404.
+- **That "Chrome device list" demo image is hidden outright** (`img[src*="Chrome_dialog"]`): it is
+  Google's own UI, complete with `stadia.google.com`, and has nothing to do with what you do here.
+  The controller, button and cable illustrations still show.
 - **The Google Symbols icon font does not load offline**, so icon-only buttons show plain text;
   `overlay.css` hides the spots that would otherwise read "schedule" and the like.
 

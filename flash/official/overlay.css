@@ -121,9 +121,12 @@
 }
 
 /* 存档里只有 en-US 那几张 Chrome 对话框插图，中文页请求的 zh-CN 版本不存在，
-   所以这两步的大图是破的。图不要了，下面的提示条留着。 */
-body[data-fw-step="0"] .PanelContent img,
-body[data-fw-step="2"] .PanelContent img {
+   serve.py 会拿英文那张顶上，所以插图照常显示。 */
+
+/* 谷歌那张「Chrome 设备列表」演示图（配一段英文说明、还带 stadia.google.com 字样）
+   是唯一要砍的：它讲的是谷歌自己的界面，不是我们这一步要做的事。
+   手柄、按键那些演示图都留着。 */
+img[src*="Chrome_dialog"] {
   display: none !important;
 }
 
@@ -229,26 +232,21 @@ body[data-fw-step="2"] .PanelContent img {
   background: #ff6a3d;
 }
 
-/* 「解锁」那一步：页面自己的内容收起来，换成我们的状态卡 */
-body[data-fw-step="1"] .MainContentContainer .PanelContent {
-  display: none !important;
-}
-
 /* 卡片挂在自己的层里，不往页面的 DOM 里塞——它按下标写子节点，
-   塞进去会被它重渲染时抹掉，抹掉我们再补，两边就一直打架。 */
+   塞进去会被它重渲染时抹掉，抹掉我们再补，两边就一直打架。
+   弹层只在「进 DAP」那一步点了继续之后出现，页面内容原样留在后面。 */
 .fwstage {
   position: fixed;
-  left: 0;
-  right: 0;
-  top: 186px;
-  bottom: 96px;
+  inset: 0;
   z-index: 9000;
   display: flex;
+  align-items: center;
   justify-content: center;
-  align-items: flex-start;
-  padding: 0 24px;
+  padding: 84px 24px 96px;
+  background: rgba(10, 11, 13, 0.74);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
   overflow: auto;
-  pointer-events: none;
 }
 
 .fwstage[hidden] {
@@ -256,7 +254,8 @@ body[data-fw-step="1"] .MainContentContainer .PanelContent {
 }
 
 .fwstage .fwcard {
-  pointer-events: auto;
+  max-height: calc(100vh - 190px);
+  overflow: auto;
 }
 
 /* ------------------------------------------------------------ 手柄状态卡 */
@@ -326,6 +325,43 @@ body[data-fw-step="1"] .MainContentContainer .PanelContent {
 
 .fwcard-mini:hover {
   background: rgba(255, 255, 255, 0.08);
+}
+
+.fwcard-close {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: #9aa0a6;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: 15px;
+}
+
+.fwcard-close:hover {
+  color: #e8eaed;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.fwcard-next {
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 18px;
+  border: 1px solid #8ab4f8;
+  background: #1a73e8;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  margin-left: auto;
+}
+
+.fwcard-next:hover {
+  background: #2b7de9;
 }
 
 .fwcard-verdict {

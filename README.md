@@ -134,10 +134,11 @@ python flash/serve.py        # http://127.0.0.1:8788
 
 页面就是谷歌当年 `stadia.google.com/controller/` 那一套（SDP → flashloader → 擦写 → 复位），
 文案全部译成中文、中英可切，然后削到只剩操作：首页、选择页、条款弹窗、页脚、FAQ、法务声明
-全去掉，步骤条换成自己的五步「连接 → 解锁 → 解锁 HAB → 刷写 → 完成」。走到「解锁 HAB」时
-页面会从 Chrome 读手柄名：`SP` 开头说明熔丝还在，当场把虚拟机调起来烧掉；`FR` 开头说明已经
-解锁过，直接跳去刷固件。烧之前有「不可逆」弹窗和一份代价清单，日志实时回到页面上。底部一条
-工具条选固件，放 `flash/firmware/`（不进仓库）或临时挑一个别处的 `.bin` 都行；细节见
+全去掉，步骤条换成自己的五步「连接 → 解锁 → 解锁 HAB → 刷写 → 完成」。前两步还是原来的图文
+演示：插上手柄验证，然后拔线按住 ⋯ 插上、按那四个键进 DAP；在这一步点「继续」时才会弹出 HAB
+那一小步——页面从 Chrome 读手柄名，`SP` 开头说明熔丝还在，当场把虚拟机调起来烧掉；`FR` 开头
+说明已经解锁过，直接跳去刷固件。烧之前有「不可逆」弹窗和一份代价清单，日志实时回到页面上。
+底部一条工具条选固件，放 `flash/firmware/`（不进仓库）或临时挑一个别处的 `.bin` 都行；细节见
 [flash/README.md](flash/README.md)。
 
 ### 从源码构建
@@ -360,11 +361,13 @@ python flash/serve.py        # http://127.0.0.1:8788
 The page is the real thing from `stadia.google.com/controller/` (SDP → flashloader →
 erase → write → reset), fully localised, then cut down to operations only: the front page, the
 "what do you want to do" screen, the terms dialog, the footer, the FAQ and the legal text are gone,
-and the stepper is our own five stages: "Connect → Unlock → Unlock HAB → Flash → Done". On the
-unlock stage the page reads the controller's name out of Chrome: `SP` means the fuse is intact and
-it starts the VM right there, `FR` means it is already unlocked and skips ahead to flashing. Burning
-sits behind a one-way dialog and a list of what it costs, with the VM's log streaming back. A bar at
-the bottom picks the image from `flash/firmware/` (not committed) or from anywhere on disk.
+and the stepper is our own five stages: "Connect → Unlock → Unlock HAB → Flash → Done". The first
+two stages are still Google's illustrated instructions: plug in and verify, then unplug, hold ⋯ and
+plug in, press the four keys to enter DAP. Pressing **Continue** there is what opens the HAB stage —
+the page reads the controller's name out of Chrome: `SP` means the fuse is intact and it starts the
+VM right there, `FR` means it is already unlocked and skips ahead to flashing. Burning sits behind a
+one-way dialog and a list of what it costs, with the VM's log streaming back. A bar at the bottom
+picks the image from `flash/firmware/` (not committed) or from anywhere on disk.
 Details: [flash/README.md](flash/README.md).
 
 ### Build from source
