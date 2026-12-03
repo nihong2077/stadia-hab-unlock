@@ -1,10 +1,10 @@
 /**
- * 底部工具条：选固件、开始刷写、刷回原版。
+ * 底部工具条：选固件、开始刷写。
  *
  * 页面本身是 Google 那套（SDP → flashloader → 擦写 → 复位），这里只做三件事：
- *   1. 把 /api/firmware 列进下拉框；
- *   2. 把页面要下载的固件请求改写到选中的文件（XHR / fetch 两个口都拦）；
- *   3. 点「开始刷写」时触发页面自己的入口动作（selectBruce / revertToGotham）。
+ *   1. 跳过首页那张大 banner，直接落在「先把 Stadia 手柄插到电脑上」；
+ *   2. 把 firmware 目录里的镜像列进下拉框，也允许临时挑一个本地文件；
+ *   3. 把页面要下载的固件请求改写到选中的文件（XHR / fetch 两个口都拦）。
  *
  * 不去改它的 DOM 结构，也不去改它的状态机——它一换屏，我们的条还在。
  */
@@ -16,19 +16,20 @@
   var S = {
     fw: ZH ? "固件" : "Firmware",
     go: ZH ? "开始刷写" : "Flash",
-    restore: ZH ? "刷回原版固件" : "Restore stock",
     lang: ZH ? "语言" : "Language",
-    empty: ZH ? "firmware 目录里没有 .bin，放一个进去再刷新" : "no .bin in the firmware folder — drop one in and reload",
+    empty: ZH ? "firmware 目录里没有 .bin，放一个进去或选本地文件" : "no .bin in firmware/ — drop one in, or pick a local file",
     loading: ZH ? "正在读取固件列表…" : "loading firmware…",
-    nolang: ZH ? "中文" : "English",
-    noStock: ZH ? "firmware 目录里没有原厂固件（文件名带 gotham 或 ota.）" : "no stock image in firmware/ (name containing gotham or ota.)",
-    customHint: ZH ? "自定义镜像：会走蓝牙模式那条流程，页面文字仅供参考" : "custom image: runs the Bluetooth-mode flow; the wording on the page is only a guide",
     pick: ZH ? "— 选择固件 —" : "— choose firmware —",
+    local: ZH ? "＋ 选择本地固件…" : "＋ choose a local image…",
+    localTag: ZH ? "本地" : "local",
     stock: ZH ? "原厂 Wi-Fi" : "stock Wi-Fi",
     bt: ZH ? "蓝牙模式" : "Bluetooth mode",
     custom: ZH ? "自定义" : "custom",
-    size: ZH ? "" : "",
+    customHint: ZH ? "自定义镜像：会走蓝牙模式那条流程，页面上的步骤文字仅供参考" : "custom image: runs the Bluetooth-mode flow; the page's wording is only a guide",
+    badFile: ZH ? "这个文件读不出来，换一个试试" : "could not read that file — try another",
   };
+
+  var LOCAL = "__local__";
 
   function kindOf(name) {
     var n = String(name || "").toLowerCase();
@@ -39,12 +40,13 @@
 
   function label(f) {
     var k = f.kind === "stock" ? S.stock : f.kind === "bt" ? S.bt : S.custom;
-    return "[" + k + "] " + f.name;
+    var tag = f.local ? " · " + S.localTag : "";
+    return "[" + k + tag + "] " + f.name;
   }
 
   var files = [];
   var current = null;
-  var sel, btnGo, btnRestore, hint, bar, spacer;
+  var sel, btnGo, hint, bar, spacer, fileInput;
 
   /* ------------------------------------------------------------ 网络改写 */
 
@@ -54,7 +56,7 @@
     if (url.indexOf("data/") < 0) return url;
     if (url.indexOf("flashloader") >= 0) return url;
     if (!/\.bin(\?|$)/.test(url)) return url;
-    return "api/firmware/" + encodeURIComponent(current.name);
+    return current.url;
   }
 
   var xhrOpen = XMLHttpRequest.prototype.open;
@@ -75,6 +77,81 @@
       }
       return rawFetch.call(this, input, init);
     };
+  }
+
+  /* ------------------------------------------------------------ 跳过首页 */
+
+  // 前面三屏都是过场：首页「用蓝牙无线畅玩」→「你想对 Stadia 手柄做什么」→ 条款弹窗。
+  // 替用户点掉，直接落在真正的第一步（插上手柄）。
+  function visible(node) {
+    return !!(node && node.offsetParent !== null);
+  }
+
+  function heroCta() {
+    var cta = document.getElementById("main-call-to-action");
+    return visible(cta) ? cta.querySelector('[jsaction*="selectBruce"]') || cta : null;
+  }
+
+  // 选择页 = 同时有「切蓝牙」和「检查模式」两张卡，首页和步骤页都没有这个组合
+  function choiceCard() {
+    var probe = document.querySelector('[jsaction*="checkMode"]');
+    if (!visible(probe)) return null;
+    var btns = document.querySelectorAll('[jsaction*="selectBruce"]');
+    for (var i = 0; i < btns.length; i++) {
+      if (visible(btns[i])) return btns[i];
+    }
+    return null;
+  }
+
+  function termsDialog() {
+    var d = document.getElementById("active-dialog");
+    if (!d || !d.open) return null;
+    var title = d.querySelector("#active-dialog-title");
+    var t = title ? title.textContent : "";
+    if (t.indexOf("条款") < 0 && t.toLowerCase().indexOf("terms") < 0) return null;
+    return d;
+  }
+
+  function acceptTerms() {
+    var d = termsDialog();
+    if (!d || d.dataset.fwDone) return;
+    var cb = d.querySelector("#dialog-checkbox");
+    var go = d.querySelector('[jsaction*="agreeToTerms"]');
+    if (!cb || !go) return;
+    d.dataset.fwDone = "1";
+    if (!cb.checked) cb.click();
+    setTimeout(function () {
+      if (!go.disabled) go.click();
+    }, 150);
+  }
+
+  function skipLanding() {
+    var clicks = 0;
+    var last = 0;
+    var ticks = 0;
+    var idle = 0;
+    var t = setInterval(function () {
+      ticks += 1;
+      if (ticks > 75) { clearInterval(t); return; } // 最多 15 秒
+
+      var target = heroCta() || choiceCard();
+      var dialog = termsDialog();
+      if (dialog) acceptTerms();
+
+      if (!target && !dialog) {
+        // 连续几次都看不到过场，说明已经到步骤页了
+        if (++idle >= 5) clearInterval(t);
+        return;
+      }
+      idle = 0;
+      if (!target) return;
+
+      var now = Date.now();
+      if (now - last < 500 || clicks >= 3) return;   // 等它换屏，别连点
+      last = now;
+      clicks += 1;
+      target.click();
+    }, 200);
   }
 
   /* ------------------------------------------------------------ 触发动作 */
@@ -113,7 +190,6 @@
 
   function syncButtons() {
     btnGo.disabled = !current;
-    btnRestore.disabled = false;
     if (current && current.kind === "custom") setHint(S.customHint, false);
     else setHint("", false);
   }
@@ -130,6 +206,28 @@
     syncButtons();
   }
 
+  function addLocalFile(file) {
+    if (!file) return;
+    if (!/\.(bin|img)$/i.test(file.name)) {
+      setHint(S.badFile, true);
+      return;
+    }
+    var entry = {
+      name: file.name,
+      size: file.size,
+      kind: kindOf(file.name),
+      local: true,
+      url: URL.createObjectURL(file),
+    };
+    // 同名就替换掉原来那条，免得列表里出现两个一样的名字（select 的 value 会撞）
+    var replaced = false;
+    for (var i = 0; i < files.length; i++) {
+      if (files[i].name === entry.name) { files[i] = entry; replaced = true; break; }
+    }
+    if (!replaced) files.push(entry);
+    fillSelect(entry.name);
+  }
+
   function buildBar() {
     bar = document.createElement("div");
     bar.className = "fwbar";
@@ -139,7 +237,6 @@
       '<select class="fwbar-select" id="fwbar-select"></select>' +
       '<button class="fwbar-btn primary" id="fwbar-go" type="button"></button>' +
       '<span class="fwbar-gap"></span>' +
-      '<button class="fwbar-btn" id="fwbar-restore" type="button"></button>' +
       '<select class="fwbar-select lang" id="fwbar-lang" aria-label="language">' +
       '<option value="index_zh.html">中文</option>' +
       '<option value="index.html">English</option>' +
@@ -155,32 +252,34 @@
     spacer.setAttribute("aria-hidden", "true");
     document.body.appendChild(spacer);
 
+    fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = ".bin,.img";
+    fileInput.style.display = "none";
+    document.body.appendChild(fileInput);
+    fileInput.addEventListener("change", function () {
+      addLocalFile(fileInput.files && fileInput.files[0]);
+      fileInput.value = "";
+    });
+
     bar.querySelector(".fwbar-label").textContent = S.fw;
     sel = bar.querySelector("#fwbar-select");
     btnGo = bar.querySelector("#fwbar-go");
-    btnRestore = bar.querySelector("#fwbar-restore");
     hint = bar.querySelector(".fwbar-hint");
     var langSel = bar.querySelector("#fwbar-lang");
 
     btnGo.textContent = S.go;
-    btnRestore.textContent = S.restore;
     langSel.value = ZH ? "index_zh.html" : "index.html";
 
     sel.addEventListener("change", function () {
+      if (sel.value === LOCAL) {
+        fileInput.click();
+        sel.value = current ? current.name : "";
+        return;
+      }
       choose(sel.value);
     });
     btnGo.addEventListener("click", startFlow);
-    btnRestore.addEventListener("click", function () {
-      var stock = null;
-      for (var i = 0; i < files.length; i++) if (files[i].kind === "stock") stock = files[i];
-      if (!stock) {
-        setHint(S.noStock, true);
-        return;
-      }
-      sel.value = stock.name;
-      choose(stock.name);
-      fire("revertToGotham");
-    });
     langSel.addEventListener("change", function () {
       try {
         localStorage.setItem("stadia-flash-lang", langSel.value === "index_zh.html" ? "zh" : "en");
@@ -189,7 +288,7 @@
     });
   }
 
-  function fillSelect() {
+  function fillSelect(want) {
     sel.innerHTML = "";
     var ph = document.createElement("option");
     ph.value = "";
@@ -203,13 +302,19 @@
       sel.appendChild(o);
     }
 
+    var more = document.createElement("option");
+    more.value = LOCAL;
+    more.textContent = S.local;
+    sel.appendChild(more);
+
     var saved = "";
     try {
       saved = localStorage.getItem("stadia-fw-file") || "";
     } catch (e) {}
 
     var pick = "";
-    for (var j = 0; j < files.length; j++) if (files[j].name === saved) pick = saved;
+    for (var j = 0; j < files.length; j++) if (files[j].name === want) pick = want;
+    if (!pick) for (var j2 = 0; j2 < files.length; j2++) if (files[j2].name === saved) pick = saved;
 
     // 默认值别落在 DVT 的 dev 固件上：先找量产的 pvt/prod，再退到原厂。
     if (!pick) {
@@ -250,7 +355,46 @@
   function ensureMounted() {
     if (!document.body.contains(bar)) document.body.appendChild(bar);
     if (!document.body.contains(spacer)) document.body.appendChild(spacer);
+    if (!document.body.contains(fileInput)) document.body.appendChild(fileInput);
     pruneLang();
+  }
+
+  /* ------------------------------------------------------------ 读列表 */
+
+  // 往 firmware 目录里丢文件不用刷新页面：隔几秒对一次名字，变了就重建。
+  var signature = "";
+
+  function fetchList(initial) {
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", "api/firmware");
+    xhr.onload = function () {
+      var list = [];
+      try {
+        list = (JSON.parse(xhr.responseText).files || []).map(function (f) {
+          f.kind = kindOf(f.name);
+          f.url = "api/firmware/" + encodeURIComponent(f.name);
+          return f;
+        });
+      } catch (e) {
+        list = [];
+      }
+      var sig = list.map(function (f) { return f.name + ":" + f.size; }).join("|");
+      if (!initial && sig === signature) return;
+      signature = sig;
+
+      // 本地临时文件要留着，不能被一次轮询冲掉；和目录重名的以目录为准
+      var taken = {};
+      for (var i = 0; i < list.length; i++) taken[list[i].name] = 1;
+      var locals = files.filter(function (f) { return f.local && !taken[f.name]; });
+      files = list.concat(locals);
+
+      var keep = current ? current.name : "";
+      fillSelect(keep);
+    };
+    xhr.onerror = function () {
+      if (initial) fillSelect("");
+    };
+    xhr.send();
   }
 
   function load() {
@@ -258,25 +402,8 @@
     window.scrollTo(0, 0);
     setTimeout(function () { window.scrollTo(0, 0); }, 400);
     setHint(S.loading, false);
-    var xhr = new XMLHttpRequest();
-    xhr.open("GET", "api/firmware");
-    xhr.onload = function () {
-      try {
-        var data = JSON.parse(xhr.responseText);
-        files = (data.files || []).map(function (f) {
-          f.kind = kindOf(f.name);
-          return f;
-        });
-      } catch (e) {
-        files = [];
-      }
-      fillSelect();
-    };
-    xhr.onerror = function () {
-      files = [];
-      fillSelect();
-    };
-    xhr.send();
+    fetchList(true);
+    setInterval(function () { fetchList(false); }, 3000);
   }
 
   function watch() {
@@ -290,10 +417,15 @@
     }, 250);
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function () { load(); watch(); });
-  } else {
+  function boot() {
     load();
     watch();
+    skipLanding();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
   }
 })();

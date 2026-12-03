@@ -14,7 +14,7 @@ flashloader only, never Google's firmware.
 
 | 用途 | 文件名特征 | 说明 |
 |---|---|---|
-| 刷回原厂（Wi-Fi 模式） | `ota.*.gotham-pvt-*.bin` | 官方 OTA，页面底部的「刷回原版固件」找的就是它 |
+| 刷回原厂（Wi-Fi 模式） | `ota.*.gotham-pvt-*.bin` | 官方 OTA，下拉框里选它就走同一条流程 |
 | 蓝牙模式 | `bruce_pvt_a_prod_signed.bin` | 官方蓝牙模式更新，PVT 机型用这个 |
 | 蓝牙模式（DVT 机型） | `bruce_dvt_a_stage_signed.bin` / `..._dev_signed.bin` | 只有 DVT 开发机才用 |
 
@@ -47,7 +47,7 @@ bruce_pvt_a_prod_signed.bin                   1.0 MB
 
 | Purpose | Name pattern | Notes |
 |---|---|---|
-| Restore stock (Wi-Fi mode) | `ota.*.gotham-pvt-*.bin` | the official OTA; the *Restore stock firmware* button looks for this |
+| Restore stock (Wi-Fi mode) | `ota.*.gotham-pvt-*.bin` | the official OTA; pick it in the dropdown to run the same flow |
 | Bluetooth mode | `bruce_pvt_a_prod_signed.bin` | official BLE update, for PVT units |
 | Bluetooth mode (DVT units) | `bruce_dvt_a_stage_signed.bin` / `..._dev_signed.bin` | DVT development hardware only |
 

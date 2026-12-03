@@ -133,8 +133,9 @@ python flash/serve.py        # http://127.0.0.1:8788
 ```
 
 页面就是谷歌当年 `stadia.google.com/controller/` 那一套（SDP → flashloader → 擦写 → 复位），
-文案、步骤标题、按钮、条款弹窗都译成了中文，中英可切。底部加了一条工具条：选固件 → 开始刷写；
-刷坏了点「刷回原版固件」。固件放 `flash/firmware/`（不进仓库），细节和译法见
+文案、步骤标题、按钮、条款弹窗都译成了中文，中英可切。打开就是第一步「先把 Stadia 手柄插到电脑上」，
+首页和中间那两屏导航、条款弹窗都替你点掉了。底部一条工具条：选固件 → 开始刷写。固件放
+`flash/firmware/`（不进仓库），也可以临时挑一个别处的 `.bin`；细节和译法见
 [flash/README.md](flash/README.md)。
 
 ### 从源码构建
@@ -177,7 +178,7 @@ run/unlock.bat           双击入口，调 unlock.ps1
 run/unlock.ps1           启动器本体：找 VBox/镜像、等设备、跑、清理
 run/unlock.py            VirtualBox 驱动（需要 Python，适合脚本化）
 run/send.sh              Linux 宿主机原生路径，不用虚拟机
-flash/                   解锁之后刷固件：谷歌页面的本地存档 + 中文化 + 刷回原版
+flash/                   解锁之后刷固件：谷歌页面的本地存档 + 中文化 + 选固件
 docs/                    设计说明、Windows HID 那堵墙、排错、两张按键图
 ```
 
@@ -356,9 +357,11 @@ python flash/serve.py        # http://127.0.0.1:8788
 
 The page is the real thing from `stadia.google.com/controller/` (SDP → flashloader →
 erase → write → reset); every label, step heading, button and dialog is translated, and
-you can switch languages. A bar at the bottom picks the image and restores the stock
-firmware. Images live in `flash/firmware/` (not committed). Details and the translation
-setup: [flash/README.md](flash/README.md).
+you can switch languages. It opens straight on the first step, "plug your controller in" —
+the marketing pages and the terms dialog in front of it are clicked through for you. A bar
+at the bottom picks the image. Images live in `flash/firmware/` (not committed), or you can
+pick any `.bin` from elsewhere. Details and the translation setup:
+[flash/README.md](flash/README.md).
 
 ### Build from source
 

@@ -9,8 +9,9 @@
 解锁 HAB 之后，手柄就能接受自己签名的固件了。这一页负责把固件写进去。
 
 界面就是**谷歌当年那个刷写页面**（`stadia.google.com/controller/`）的本地存档，补了一套中文：
-页面里的文案、步骤标题、按钮、条款弹窗全部译过，右上角／页脚可以中英切换。底部加了一条工具条，
-用来选固件和刷回原版。
+页面里的文案、步骤标题、按钮、条款弹窗全部译过，右上角／页脚可以中英切换。打开就落在第一步
+「先把 Stadia 手柄插到电脑上」——前面那张首页、中间的「你想对 Stadia 手柄做什么」、条款弹窗
+都替你点掉了。底部一条工具条用来选固件。
 
 ### 跑起来
 
@@ -26,12 +27,15 @@ python flash/serve.py
 | 控件 | 作用 |
 |---|---|
 | **固件** 下拉 | 列出 `flash/firmware/` 里的 `.bin`，标出是原厂 Wi-Fi、蓝牙模式还是自定义 |
+| **＋ 选择本地固件…** | 下拉最后一项，从磁盘任意位置挑一个 `.bin` / `.img`，不用先拷进目录 |
 | **开始刷写** | 按选中的固件类型触发页面对应的入口（蓝牙模式 / 刷回 Wi-Fi） |
-| **刷回原版固件** | 自动选中 `gotham` 那份镜像，走同一条流程。熔丝状态不受影响 |
 | **语言** | 中文 / English |
 
 选中的固件会替换掉页面本来要下载的那个文件——页面照旧走它自己的
 SDP → flashloader → 擦写 → 复位，只是字节换成了你选的那份。
+
+想回官方 Wi-Fi 固件，就在下拉里选 `gotham` 那份（`ota.*.gotham-pvt-*.bin`），
+它和别的镜像一样走这条流程。熔丝状态不受影响。
 
 ### 固件放哪
 
@@ -40,9 +44,12 @@ SDP → flashloader → 擦写 → 复位，只是字节换成了你选的那份
 
 | 文件名包含 | 认作 | 说明 |
 |---|---|---|
-| `gotham` 或 `ota.` 开头 | 原厂 Wi-Fi 固件 | 官方 OTA，「刷回原版固件」找的就是它 |
+| `gotham` 或 `ota.` 开头 | 原厂 Wi-Fi 固件 | 官方 OTA，想回 Wi-Fi 模式就选它 |
 | `bruce` | 蓝牙模式固件 | 官方蓝牙模式更新 |
 | 其他 | 自定义 | 你自己编译的镜像，照样能刷 |
+
+目录里的文件是**每次打开页面现读的**：丢一个进去，三秒内下拉框里就会出现，不用重启服务，
+也不用刷新页面。文件太多就删掉不要的，列表只认 `.bin` / `.img`。
 
 来源和校验见 [firmware/README.md](firmware/README.md)。PVT 和 DVT 别搞混。
 
@@ -83,8 +90,9 @@ writes such an image into it.
 
 The UI is **Google's own flasher page** (`stadia.google.com/controller/`), archived locally,
 with a Chinese localisation added: every label, step heading, button and dialog is translated,
-and you can switch languages from the footer. A bar at the bottom picks the image and restores
-the stock firmware.
+and you can switch languages from the footer. It opens straight on step one, "plug your
+controller in" — the marketing front page, the "what do you want to do" screen and the terms
+dialog in front of it are clicked through for you. A bar at the bottom picks the image.
 
 ### Run it
 
@@ -100,18 +108,24 @@ Chinese browsers land on the Chinese page automatically; `index_zh.html` opens i
 | Control | What it does |
 |---|---|
 | **Firmware** | lists the `.bin` files in `flash/firmware/`, labelled stock / Bluetooth / custom |
+| **＋ choose a local image…** | last entry in the list; pick a `.bin` / `.img` from anywhere on disk |
 | **Flash** | triggers the page's matching entry point for that kind of image |
-| **Restore stock** | selects the `gotham` image and runs the same flow; the fuse is untouched |
 | **Language** | 中文 / English |
 
 The selected image replaces whatever file the page was going to download. Everything else —
 SDP → flashloader → erase → write → reset — is still the page's own code.
+
+To go back to the stock Wi-Fi firmware, pick the `gotham` image (`ota.*.gotham-pvt-*.bin`)
+from the same list; it runs the same flow and the fuse is untouched.
 
 ### Where the images go
 
 `flash/firmware/`. Those `.bin` files are not committed (they are Google's). The file name
 decides how it is labelled: `gotham` / `ota.*` is the stock Wi-Fi firmware, `bruce` is the
 Bluetooth-mode update, anything else is treated as custom.
+
+The folder is re-read every time the page loads — drop a file in and it shows up in the list
+within three seconds, no restart and no reload. Only `.bin` / `.img` are listed.
 
 Sources and hashes: [firmware/README.md](firmware/README.md). Do not mix up PVT and DVT.
 
