@@ -14,3 +14,7 @@ Thumbs.db
 
 # local probe image
 _probe*.iso
+
+# firmware images come from Google; do not redistribute them here
+flash/firmware/*.bin
+flash/firmware/*.img

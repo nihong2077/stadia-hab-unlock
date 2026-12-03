@@ -54,8 +54,14 @@ page. The Extension Pack is optional for this tool (the controller is a
 full-speed device and works over the built-in USB 1.1 controller), and its
 license does not permit redistribution.
 
-### Google Stadia Controller
+### Google Stadia Controller and the NXP flashloader
 
-Stadia is discontinued hardware. Nothing here contains Google code or firmware;
-the tool talks to the NXP BootROM in SDP mode, which the chip exposes before any
-vendor software runs.
+Stadia is discontinued hardware. The unlock talks to the NXP BootROM in SDP mode,
+which the chip exposes before any vendor software runs.
+
+`flash/loader/*.bin` are the flashloader images that the controller's own recovery
+flow uploads to RAM — the same three files the official flasher and NXP's `uuu`
+use. They are included because the flashing page cannot work without them. No
+Google application firmware is redistributed: `flash/firmware/` is excluded from
+version control for exactly that reason, and `flash/serve.py` only ever reads
+whatever the user put there.

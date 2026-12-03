@@ -123,6 +123,20 @@ macOS 走 `IOHIDDevice` 也可以，本仓库未附脚本。
 代价是一次安装 VirtualBox。熔丝烧断之后，后面每次刷固件都走正常的 WebHID 通道。
 细节见 [docs/why-a-vm.md](docs/why-a-vm.md)。
 
+### 解锁之后：刷固件
+
+熔丝烧断之后，写固件就走正常的 WebHID 通道了，不需要虚拟机。仓库里带了一个本地页面：
+
+```sh
+python flash/serve.py        # http://127.0.0.1:8788
+```
+
+下拉框选镜像 → 选设备 → 刷。底部有「刷回原版固件」，刷坏了就点它回去。
+固件放 `flash/firmware/`（不进仓库），界面中英双语。细节见 [flash/README.md](flash/README.md)。
+
+官方那个刷写页面只有英文，而且已经下线。这个页面按同一套流程重做：同一份 flashloader、
+同一张分区表，只是能选任意本地文件，也不上传任何东西。
+
 ### 从源码构建
 
 镜像是官方 [Tiny Core Linux](http://tinycorelinux.net/) 16.2 `CorePure64` 光盘加三处改动，
@@ -163,6 +177,7 @@ run/unlock.bat           双击入口，调 unlock.ps1
 run/unlock.ps1           启动器本体：找 VBox/镜像、等设备、跑、清理
 run/unlock.py            VirtualBox 驱动（需要 Python，适合脚本化）
 run/send.sh              Linux 宿主机原生路径，不用虚拟机
+flash/                   解锁之后刷固件：本地页面 + 中英双语 + 刷回原版
 docs/                    设计说明、Windows HID 那堵墙、排错、两张按键图
 ```
 
@@ -330,6 +345,23 @@ The price is one VirtualBox install, needed exactly once per controller. After
 the fuse is blown, every later firmware write goes through WebHID as usual.
 Details: [docs/why-a-vm.md](docs/why-a-vm.md).
 
+### After the unlock: flashing firmware
+
+With the fuse blown, writing firmware is a plain WebHID job — no VM involved. This
+repository ships a local page for it:
+
+```sh
+python flash/serve.py        # http://127.0.0.1:8788
+```
+
+Pick an image, pick the device, flash. The bar at the bottom has **Restore stock
+firmware** for when something goes wrong. Images live in `flash/firmware/` (not
+committed); the UI is bilingual. Details: [flash/README.md](flash/README.md).
+
+Google's own flashing page was English-only and is gone. This page follows the same
+procedure — same flashloader, same partition table — but takes any local file and
+uploads nothing anywhere.
+
 ### Build from source
 
 The image is the official [Tiny Core Linux](http://tinycorelinux.net/) 16.2
@@ -372,6 +404,7 @@ run/unlock.bat           double-click entry point, calls unlock.ps1
 run/unlock.ps1           the launcher: finds VBox/image, waits, runs, cleans up
 run/unlock.py            VirtualBox driver (needs Python; good for scripting)
 run/send.sh              native Linux host path, no VM involved
+flash/                   post-unlock firmware flasher: local page, bilingual, restore stock
 docs/                    design notes, the Windows HID wall, troubleshooting, key diagrams
 ```
 
