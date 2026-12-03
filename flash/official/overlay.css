@@ -1,0 +1,147 @@
+/* 底部固件条：贴合原页面的深色风格，不抢它的视觉。 */
+
+.fwbar-spacer {
+  height: 76px;
+}
+
+.fwbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 9999;
+  padding: 10px 20px 12px;
+  background: rgba(20, 21, 23, 0.94);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-family: "Google Sans Text", "Google Sans", system-ui, -apple-system, "Segoe UI",
+    "Microsoft YaHei", sans-serif;
+  color: #e8eaed;
+}
+
+.fwbar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 1120px;
+  margin: 0 auto;
+  flex-wrap: wrap;
+}
+
+.fwbar-label {
+  font-size: 13px;
+  letter-spacing: 0.01em;
+  color: #9aa0a6;
+  white-space: nowrap;
+}
+
+.fwbar-select {
+  flex: 1 1 300px;
+  min-width: 0;
+  max-width: 520px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid #5f6368;
+  background: #202124;
+  color: #e8eaed;
+  font: inherit;
+  font-size: 13px;
+}
+
+.fwbar-select:focus {
+  outline: none;
+  border-color: #8ab4f8;
+  box-shadow: 0 0 0 2px rgba(138, 180, 248, 0.25);
+}
+
+.fwbar-select.lang {
+  flex: 0 0 auto;
+  max-width: none;
+  width: 104px;
+}
+
+.fwbar-btn {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 18px;
+  border: 1px solid #5f6368;
+  background: transparent;
+  color: #e8eaed;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s, border-color 0.12s, opacity 0.12s;
+}
+
+.fwbar-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.fwbar-btn.primary {
+  background: #1a73e8;
+  border-color: #1a73e8;
+  color: #fff;
+}
+
+.fwbar-btn.primary:hover:not(:disabled) {
+  background: #2b7de9;
+  border-color: #2b7de9;
+}
+
+.fwbar-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.fwbar-gap {
+  flex: 1 1 12px;
+}
+
+.fwbar-hint {
+  max-width: 1120px;
+  margin: 6px auto 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #9aa0a6;
+}
+
+.fwbar-hint.warn {
+  color: #fdd663;
+}
+
+@media (max-width: 720px) {
+  .fwbar {
+    padding: 8px 12px 10px;
+  }
+  .fwbar-select {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .fwbar-btn {
+    flex: 1 1 auto;
+  }
+}
+
+/* ---------------------------------------------------------------- 中文排版 */
+
+/* 按钮和时长标签按英文长度定的宽，中文会被挤成竖排 */
+.ButtonText,
+.Button,
+.TimeChipText {
+  white-space: nowrap;
+}
+
+/* 图标字体（Google Symbols）离线时没有，会退化成 "schedule" 这种原文 */
+.TimeChipIcon,
+.FaqChevron {
+  display: none !important;
+}
+
+/* 收成两种语言之后页脚不再需要那么大空间 */
+.FooterLanguage .LanguageSelect {
+  min-width: 120px;
+}

@@ -44,6 +44,21 @@ from tinycorelinux.net.
 release — is a modified version of that image. If you redistribute it, keep the
 Tiny Core attribution and the pointer to its sources above.
 
+### Google's Stadia flasher page (flash/official/)
+
+- Source: the archived page from `https://stadia.google.com/controller/`
+- Status: the site is gone; the page was never released under a licence
+
+`flash/official/` contains that page's HTML, CSS, JS bundle and image assets so the
+flasher keeps working after Google retired it. The Chinese localisation
+(`index_zh.html`, `app_combined__zh.js`, `i18n-zh.json`, `make_zh.py`) is this
+project's work; the English page, the styles and the artwork are Google's.
+
+The firmware images themselves are **not** included: `flash/firmware/` is excluded
+from version control, and the server only reads whatever the user puts there.
+`flash/official/data/` holds the three flashloader binaries the flow has to upload
+to RAM, which are the same files the official page and NXP's `uuu` use.
+
 ### Oracle VM VirtualBox
 
 - Source: https://www.virtualbox.org/

@@ -125,17 +125,17 @@ macOS 走 `IOHIDDevice` 也可以，本仓库未附脚本。
 
 ### 解锁之后：刷固件
 
-熔丝烧断之后，写固件就走正常的 WebHID 通道了，不需要虚拟机。仓库里带了一个本地页面：
+熔丝烧断之后，写固件就走正常的 WebHID 通道了，不需要虚拟机。仓库里带了谷歌那个刷写页面的
+本地存档，并补了一套中文：
 
 ```sh
 python flash/serve.py        # http://127.0.0.1:8788
 ```
 
-下拉框选镜像 → 选设备 → 刷。底部有「刷回原版固件」，刷坏了就点它回去。
-固件放 `flash/firmware/`（不进仓库），界面中英双语。细节见 [flash/README.md](flash/README.md)。
-
-官方那个刷写页面只有英文，而且已经下线。这个页面按同一套流程重做：同一份 flashloader、
-同一张分区表，只是能选任意本地文件，也不上传任何东西。
+页面就是谷歌当年 `stadia.google.com/controller/` 那一套（SDP → flashloader → 擦写 → 复位），
+文案、步骤标题、按钮、条款弹窗都译成了中文，中英可切。底部加了一条工具条：选固件 → 开始刷写；
+刷坏了点「刷回原版固件」。固件放 `flash/firmware/`（不进仓库），细节和译法见
+[flash/README.md](flash/README.md)。
 
 ### 从源码构建
 
@@ -177,7 +177,7 @@ run/unlock.bat           双击入口，调 unlock.ps1
 run/unlock.ps1           启动器本体：找 VBox/镜像、等设备、跑、清理
 run/unlock.py            VirtualBox 驱动（需要 Python，适合脚本化）
 run/send.sh              Linux 宿主机原生路径，不用虚拟机
-flash/                   解锁之后刷固件：本地页面 + 中英双语 + 刷回原版
+flash/                   解锁之后刷固件：谷歌页面的本地存档 + 中文化 + 刷回原版
 docs/                    设计说明、Windows HID 那堵墙、排错、两张按键图
 ```
 
@@ -348,19 +348,17 @@ Details: [docs/why-a-vm.md](docs/why-a-vm.md).
 ### After the unlock: flashing firmware
 
 With the fuse blown, writing firmware is a plain WebHID job — no VM involved. This
-repository ships a local page for it:
+repository ships Google's own flasher page, archived, plus a Chinese localisation:
 
 ```sh
 python flash/serve.py        # http://127.0.0.1:8788
 ```
 
-Pick an image, pick the device, flash. The bar at the bottom has **Restore stock
-firmware** for when something goes wrong. Images live in `flash/firmware/` (not
-committed); the UI is bilingual. Details: [flash/README.md](flash/README.md).
-
-Google's own flashing page was English-only and is gone. This page follows the same
-procedure — same flashloader, same partition table — but takes any local file and
-uploads nothing anywhere.
+The page is the real thing from `stadia.google.com/controller/` (SDP → flashloader →
+erase → write → reset); every label, step heading, button and dialog is translated, and
+you can switch languages. A bar at the bottom picks the image and restores the stock
+firmware. Images live in `flash/firmware/` (not committed). Details and the translation
+setup: [flash/README.md](flash/README.md).
 
 ### Build from source
 
@@ -404,7 +402,7 @@ run/unlock.bat           double-click entry point, calls unlock.ps1
 run/unlock.ps1           the launcher: finds VBox/image, waits, runs, cleans up
 run/unlock.py            VirtualBox driver (needs Python; good for scripting)
 run/send.sh              native Linux host path, no VM involved
-flash/                   post-unlock firmware flasher: local page, bilingual, restore stock
+flash/                   post-unlock flasher: archived Google page, Chinese localisation
 docs/                    design notes, the Windows HID wall, troubleshooting, key diagrams
 ```
 

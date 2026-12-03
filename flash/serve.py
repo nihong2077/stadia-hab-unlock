@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Serve the flasher UI on localhost.
+"""Serve the flasher page on localhost.
 
-WebHID needs a secure context, and reading firmware over ``fetch`` needs a real
-origin, so the page cannot simply be opened from the filesystem. This is a
-stdlib-only server: static files plus two JSON/file endpoints for the firmware
-folder.
+The page is Google's own flasher UI, archived and localised (see make_zh.py);
+this server only adds what the archive cannot know about: where the firmware
+images live, and the two files that make the bottom bar work.
+
+WebHID needs a secure context and ``fetch`` needs a real origin, so the page
+cannot be opened from the filesystem.
 
     python flash/serve.py            # http://127.0.0.1:8788
     python flash/serve.py --port 9000 --no-browser
@@ -22,9 +24,21 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-ROOT = Path(__file__).resolve().parent
-FIRMWARE_DIR = ROOT / "firmware"
+HERE = Path(__file__).resolve().parent
+ROOT = HERE / "official"          # 页面本体（谷歌原版 + 中文版 + overlay）
+FIRMWARE_DIR = HERE / "firmware"  # 用户放固件的地方
 HASH_CACHE: dict[tuple[str, int, int], str] = {}
+
+# Windows 的注册表把 .svg 报成 image/svg，Chrome 不认，必须自己钉住
+MIME = {
+    ".svg": "image/svg+xml",
+    ".webp": "image/webp",
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".bin": "application/octet-stream",
+}
 
 
 def sha256_of(path: Path) -> str:
@@ -62,7 +76,15 @@ class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
-    def do_GET(self) -> None:  # noqa: N802 (stdlib naming)
+    def guess_type(self, path):  # noqa: N802 (stdlib naming)
+        suffix = Path(str(path)).suffix.lower()
+        return MIME.get(suffix) or super().guess_type(path)
+
+    def end_headers(self) -> None:
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    def do_GET(self) -> None:  # noqa: N802
         route = urlparse(self.path).path
 
         if route == "/api/firmware":
@@ -70,7 +92,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
 
         if route.startswith("/api/firmware/"):
-            self._serve_firmware(unquote(route[len("/api/firmware/") :]))
+            self._serve_firmware(unquote(route[len("/api/firmware/"):]))
             return
 
         super().do_GET()
@@ -80,46 +102,41 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
     def _serve_firmware(self, name: str) -> None:
-        # Never trust the name: resolve and check it stays inside firmware/.
         target = (FIRMWARE_DIR / name).resolve()
         if FIRMWARE_DIR.resolve() not in target.parents or not target.is_file():
             self.send_error(404, "no such firmware")
             return
-        size = target.stat().st_size
         self.send_response(200)
         self.send_header("Content-Type", "application/octet-stream")
-        self.send_header("Content-Length", str(size))
-        self.send_header("Cache-Control", "force-cache")
+        self.send_header("Content-Length", str(target.stat().st_size))
         self.end_headers()
         with target.open("rb") as fh:
             for block in iter(lambda: fh.read(1 << 20), b""):
                 self.wfile.write(block)
 
     def log_message(self, fmt: str, *args) -> None:
-        if "/api/" in (args[0] if args else ""):
+        first = args[0] if args else ""
+        if "/api/" in str(first):
             return
         super().log_message(fmt, *args)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Serve the Stadia flasher UI.")
+    parser = argparse.ArgumentParser(description="Serve the Stadia flasher page.")
     parser.add_argument("--port", type=int, default=8788)
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
 
-    mimetypes.add_type("application/javascript", ".js")
-
     httpd = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     url = f"http://127.0.0.1:{args.port}/"
-    print(f"[ok] flasher UI on {url}")
-    print(f"[ok] firmware folder: {FIRMWARE_DIR}")
+    print(f"[ok] flasher page  {url}")
+    print(f"[ok] firmware dir  {FIRMWARE_DIR}")
     if not list_firmware():
-        print("[!] no .bin in that folder yet -- drop the images you want to flash in there")
+        print("[!] that folder has no .bin yet -- drop the images you want to flash in there")
     print("     Ctrl+C to stop")
 
     if not args.no_browser:
