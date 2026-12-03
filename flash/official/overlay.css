@@ -145,3 +145,263 @@
 .FooterLanguage .LanguageSelect {
   min-width: 120px;
 }
+
+/* ------------------------------------------------ 只留操作：砍掉营销与法务 */
+
+/* 页脚（隐私权/条款）、常见问题、法务声明、以及「取消并退出」那条回头路。
+   这些跟刷固件没关系，留着只是把操作步骤淹掉。 */
+.Footer,
+.FaqArea,
+.FaqSection,
+.LegalArea,
+[jsaction*="returnHome"] {
+  display: none !important;
+}
+
+/* 「取消并退出」藏了之后，剩下那个按钮得自己靠右 */
+.PanelBottomButtonBar__InnerContainer {
+  justify-content: flex-end;
+}
+
+/* 面板在 DOM 里是最后一个子节点（不能插在中间，见 overlay.js），
+   靠 order 把它摆到插图和底部按钮之间。 */
+.MainContentContainer > .fwunlock {
+  order: 1;
+}
+
+.MainContentContainer > .PanelBottomBarContainer {
+  order: 2;
+}
+
+/* ------------------------------------------------------------ 解锁 HAB */
+
+.fwunlock {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: 680px;
+  margin: 4px auto 28px;
+  padding: 22px 24px 18px;
+  box-sizing: border-box;
+  border: 1px solid rgba(242, 139, 130, 0.34);
+  border-radius: 20px;
+  background: rgba(242, 139, 130, 0.05);
+  color: #e8eaed;
+  font-family: "Google Sans Text", "Google Sans", system-ui, -apple-system, "Segoe UI",
+    "Microsoft YaHei", sans-serif;
+  text-align: left;
+}
+
+.fwunlock.ok {
+  border-color: rgba(129, 201, 149, 0.36);
+  background: rgba(129, 201, 149, 0.05);
+}
+
+.fwunlock.bad {
+  border-color: rgba(242, 139, 130, 0.5);
+}
+
+.fwunlock-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fwunlock-tag {
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(242, 139, 130, 0.16);
+  color: #f28b82;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+.fwunlock.ok .fwunlock-tag {
+  background: rgba(129, 201, 149, 0.16);
+  color: #81c995;
+}
+
+.fwunlock-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #e8eaed;
+}
+
+.fwunlock-lead {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #bdc1c6;
+}
+
+.fwunlock-list {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.75;
+  color: #9aa0a6;
+}
+
+.fwunlock-list li {
+  margin: 4px 0;
+}
+
+.fwunlock-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+.fwunlock-btn {
+  height: 38px;
+  padding: 0 20px;
+  border-radius: 19px;
+  border: 1px solid #d93025;
+  background: #d93025;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s, opacity 0.12s;
+}
+
+.fwunlock-btn:hover:not(:disabled) {
+  background: #e0453a;
+  border-color: #e0453a;
+}
+
+.fwunlock-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.fwunlock.ok .fwunlock-btn {
+  background: transparent;
+  border-color: #5f6368;
+  color: #e8eaed;
+}
+
+.fwunlock-status {
+  flex: 1 1 240px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #9aa0a6;
+}
+
+.fwunlock.ok .fwunlock-status {
+  color: #81c995;
+}
+
+.fwunlock.bad .fwunlock-status {
+  color: #f28b82;
+}
+
+.fwunlock-log {
+  display: none;
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  max-height: 210px;
+  overflow: auto;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0d0e10;
+  color: #9aa0a6;
+  font-family: "Cascadia Mono", "Consolas", "SF Mono", monospace;
+  font-size: 11.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ------------------------------------------------------------ 确认弹窗 */
+
+.fwmodal {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.72);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.fwmodal-box {
+  width: 100%;
+  max-width: 520px;
+  padding: 26px 26px 20px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #1f2023;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  font-family: "Google Sans Text", "Google Sans", system-ui, -apple-system, "Segoe UI",
+    "Microsoft YaHei", sans-serif;
+  color: #e8eaed;
+}
+
+.fwmodal-title {
+  margin: 0 0 10px;
+  font-size: 20px;
+  font-weight: 500;
+  color: #f28b82;
+}
+
+.fwmodal-body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: #bdc1c6;
+}
+
+.fwmodal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.fwmodal-btn {
+  height: 38px;
+  padding: 0 20px;
+  border-radius: 19px;
+  border: 1px solid #5f6368;
+  background: transparent;
+  color: #e8eaed;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.fwmodal-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.fwmodal-btn.danger {
+  border-color: #d93025;
+  background: #d93025;
+  color: #fff;
+}
+
+.fwmodal-btn.danger:hover {
+  background: #e0453a;
+}
+
+@media (max-width: 720px) {
+  .fwunlock {
+    padding: 18px 16px 14px;
+    border-radius: 16px;
+  }
+  .fwunlock-title {
+    font-size: 17px;
+  }
+}
+

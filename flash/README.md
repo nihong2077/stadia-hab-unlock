@@ -6,12 +6,11 @@
 
 ## 中文
 
-解锁 HAB 之后，手柄就能接受自己签名的固件了。这一页负责把固件写进去。
+解锁 HAB 之后，手柄就能接受自己签名的固件了。这一页负责把熔丝烧掉、把固件写进去。
 
-界面就是**谷歌当年那个刷写页面**（`stadia.google.com/controller/`）的本地存档，补了一套中文：
-页面里的文案、步骤标题、按钮、条款弹窗全部译过，右上角／页脚可以中英切换。打开就落在第一步
-「先把 Stadia 手柄插到电脑上」——前面那张首页、中间的「你想对 Stadia 手柄做什么」、条款弹窗
-都替你点掉了。底部一条工具条用来选固件。
+界面是**谷歌当年那个刷写页面**（`stadia.google.com/controller/`）的本地存档，补了一套中文，
+然后削到只剩操作：首页、中间那张「你想对 Stadia 手柄做什么」、条款弹窗、页脚、常见问题、
+法务声明全部去掉，打开就是第一步。步骤条也换成了我们真正在做的事：**连接 → 解锁 → 刷写 → 完成**。
 
 ### 跑起来
 
@@ -22,17 +21,42 @@ python flash/serve.py
 浏览器会打开 `http://127.0.0.1:8788/`。要用 **Chrome 或 Edge**（WebHID 只有它们支持）。
 中文系统的浏览器会自动进中文页；也可以直接开 `http://127.0.0.1:8788/index_zh.html`。
 
+服务同时负责调起解锁脚本，所以它得能看见 `run/unlock.ps1`（仓库布局里就在上一层）。
+找不到时启动那行会打印 `[!] run/unlock.ps1 not found`，页面上的解锁按钮会直接报错。
+
+### 第一步：解锁 HAB
+
+「先把 Stadia 手柄插到电脑上」这一屏下面挂着一块红色面板，就是解锁。流程是：
+
+1. 拔线 → 按住 **⋯** 插上 → 依次按 **⋯、Assistant、A、Y**，让手柄进 SDP（`1FC9:0135`）；
+2. 点「开始解锁」，确认那个不可逆的弹窗；
+3. 服务起一个 `powershell` 跑 `run/unlock.ps1`，脚本自己等设备、建虚拟机、写载荷、烧熔丝，
+   串口输出实时回到页面上的日志框；
+4. 看到「解锁完成」后拔线重插、**重新进一次 SDP**，再按页面上的「继续」刷固件。
+
+面板里写清了代价：熔丝烧断不可逆、要装 VirtualBox 7.x、本机不能是虚拟机/远程桌面、
+过程中别拔线别按键。退出码和页面上给的提示是对应的：
+
+| 退出码 | 含义 | 页面上的话 |
+|---|---|---|
+| 0 | 写完，或者本来就已解锁 | 解锁完成，去刷固件 |
+| 1 | 没等到设备 / 虚拟机没拿到 | 确认手柄在 SDP 模式后重来 |
+| 2 | 缺 VirtualBox 或 `unlock.iso` | 环境不全 |
+| 3 | 虚拟机建不出来 / 启动被拒 | 看日志最后几行 |
+| 4 | 载荷写了但没变成 FR Blank | 重进 SDP 再跑一次 |
+
+`unlock.iso` 按 `run/unlock.ps1` 的查找顺序找：脚本同目录、上一层的 `dist/`、仓库根目录。
+
 ### 底部那条工具条
 
 | 控件 | 作用 |
 |---|---|
 | **固件** 下拉 | 列出 `flash/firmware/` 里的 `.bin`，标出是原厂 Wi-Fi、蓝牙模式还是自定义 |
 | **＋ 选择本地固件…** | 下拉最后一项，从磁盘任意位置挑一个 `.bin` / `.img`，不用先拷进目录 |
-| **开始刷写** | 按选中的固件类型触发页面对应的入口（蓝牙模式 / 刷回 Wi-Fi） |
 | **语言** | 中文 / English |
 
 选中的固件会替换掉页面本来要下载的那个文件——页面照旧走它自己的
-SDP → flashloader → 擦写 → 复位，只是字节换成了你选的那份。
+SDP → flashloader → 擦写 → 复位，只是字节换成了你选的那份。选好之后按页面上的「继续」开始写入。
 
 想回官方 Wi-Fi 固件，就在下拉里选 `gotham` 那份（`ota.*.gotham-pvt-*.bin`），
 它和别的镜像一样走这条流程。熔丝状态不受影响。
@@ -67,6 +91,10 @@ SDP → flashloader → 擦写 → 复位，只是字节换成了你选的那份
 python flash/make_zh.py
 ```
 
+同一个脚本还做一件事：把「接受服务条款」那个弹窗短路掉。原版进流程前会先弹条款，
+同意之后才走 `X.Ca=!0; rm()`；补丁让 `oi()` 直接做这两步，页面上不会出现任何协议文本。
+补丁作用在 `official/app_combined.js` 上，中文包是从它翻出来的，所以两边都干净。
+
 有两处不完美，说明一下：
 
 - **Chrome 设备选择框那几张截图还是英文的**。它们是谷歌按语言生成的 SVG
@@ -85,14 +113,13 @@ python flash/make_zh.py
 
 ## English
 
-Once HAB is open the controller accepts firmware that is not signed by Google. This page
-writes such an image into it.
+Once HAB is open the controller accepts firmware that is not signed by Google. This page blows
+the fuse and writes the image.
 
 The UI is **Google's own flasher page** (`stadia.google.com/controller/`), archived locally,
-with a Chinese localisation added: every label, step heading, button and dialog is translated,
-and you can switch languages from the footer. It opens straight on step one, "plug your
-controller in" — the marketing front page, the "what do you want to do" screen and the terms
-dialog in front of it are clicked through for you. A bar at the bottom picks the image.
+localised to Chinese, then cut down to operations only: the front page, the "what do you want to
+do" screen, the terms dialog, the footer, the FAQ and the legal text are all gone. The stepper now
+reads **Connect → Unlock → Flash → Done**.
 
 ### Run it
 
@@ -103,17 +130,47 @@ python flash/serve.py
 The browser opens `http://127.0.0.1:8788/`. Use **Chrome or Edge** — WebHID is required.
 Chinese browsers land on the Chinese page automatically; `index_zh.html` opens it directly.
 
+The server also starts the unlock script, so it must be able to see `run/unlock.ps1` (in the repo
+layout that is one level up). When it cannot, startup prints `[!] run/unlock.ps1 not found` and the
+unlock button reports the error.
+
+### Step one: unlock HAB
+
+Under "plug your controller in" there is a red panel that does the unlock:
+
+1. unplug, hold **⋯** while plugging in, then press **⋯, Assistant, A, Y** — the controller enters
+   SDP (`1FC9:0135`);
+2. press **Unlock now** and confirm the one-way warning;
+3. the server spawns `powershell` on `run/unlock.ps1`, which waits for the device, builds the
+   throwaway VM, writes the payload and burns the fuse — the serial log streams into the page;
+4. when it says unlocked, unplug, replug, **re-enter SDP**, then press **Continue** to flash.
+
+The panel spells out the cost: the fuse is permanent, VirtualBox 7.x is required, the machine must
+not be a VM or remote desktop, and nothing may be unplugged while it runs. Exit codes map to what
+the page tells you:
+
+| Code | Meaning | What the page says |
+|---|---|---|
+| 0 | written, or already unlocked | unlocked — go flash |
+| 1 | no device / the VM never got it | check SDP mode and retry |
+| 2 | VirtualBox or `unlock.iso` missing | environment incomplete |
+| 3 | VM could not be created or started | read the last log lines |
+| 4 | payload written but not FR Blank | re-enter SDP and run again |
+
+`unlock.iso` is looked up the way `run/unlock.ps1` looks for it: next to the script, then `dist/`,
+then the repo root.
+
 ### The bottom bar
 
 | Control | What it does |
 |---|---|
 | **Firmware** | lists the `.bin` files in `flash/firmware/`, labelled stock / Bluetooth / custom |
 | **＋ choose a local image…** | last entry in the list; pick a `.bin` / `.img` from anywhere on disk |
-| **Flash** | triggers the page's matching entry point for that kind of image |
 | **Language** | 中文 / English |
 
 The selected image replaces whatever file the page was going to download. Everything else —
-SDP → flashloader → erase → write → reset — is still the page's own code.
+SDP → flashloader → erase → write → reset — is still the page's own code. Pick an image, then
+press **Continue** on the page.
 
 To go back to the stock Wi-Fi firmware, pick the `gotham` image (`ota.*.gotham-pvt-*.bin`)
 from the same list; it runs the same flow and the fuse is untouched.
@@ -142,6 +199,11 @@ Re-run it after editing the dictionary:
 ```sh
 python flash/make_zh.py
 ```
+
+The same script also short-circuits the "Accept the Terms of Service" dialog. The stock page shows
+it before entering the flow and only then runs `X.Ca=!0; rm()`; the patch makes `oi()` do exactly
+that, so no agreement text ever reaches the page. The patch is applied to
+`official/app_combined.js`, and the Chinese bundle is translated from it — both stay clean.
 
 Two rough edges, stated plainly:
 

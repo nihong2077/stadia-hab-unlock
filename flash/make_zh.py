@@ -159,6 +159,20 @@ def build_zh_page(html: str) -> str:
     return body
 
 
+def strip_terms_dialog(text: str) -> str:
+    """把「接受服务条款」那个弹窗整个短路掉。
+
+    oi() 是「进入流程」的入口，原版先弹条款，用户点了同意才走
+    ``X.Ca=!0; rm()``（也就是 agreeToTerms 那两行）。这里直接做同样的事：
+    页面上不再出现任何谷歌协议文本，也没有可点的同意按钮。
+    """
+    old = "function oi(a,b){pi(a,b.qa)}"
+    new = "function oi(a,b){X.Ca=!0;rm()}"
+    if old in text:
+        return text.replace(old, new)
+    return text
+
+
 def main() -> None:
     en_html = (PAGE / "index.html").read_text(encoding="utf-8")
     patched = patch_english(en_html)
@@ -166,7 +180,13 @@ def main() -> None:
         (PAGE / "index.html").write_text(patched, encoding="utf-8")
         print("[ok] index.html patched (language picker, redirect, overlay)")
 
-    hits, missed = translate_bundle(PAGE / "app_combined.js", PAGE / "app_combined__zh.js")
+    en_js = PAGE / "app_combined.js"
+    src = strip_terms_dialog(en_js.read_text(encoding="utf-8"))
+    if src != en_js.read_text(encoding="utf-8"):
+        en_js.write_text(src, encoding="utf-8")
+        print("[ok] app_combined.js patched (terms dialog skipped)")
+
+    hits, missed = translate_bundle(en_js, PAGE / "app_combined__zh.js")
     print(f"[ok] app_combined__zh.js: {hits}/{len(ZH)} strings translated")
     if missed:
         print(f"[!] not found in the bundle ({len(missed)}):")

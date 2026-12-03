@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Serve the flasher page on localhost.
 
-The page is Google's own flasher UI, archived and localised (see make_zh.py);
-this server only adds what the archive cannot know about: where the firmware
-images live, and the two files that make the bottom bar work.
+The page is Google's own flasher UI, archived and localised (see make_zh.py),
+stripped down to the operational steps by overlay.js. This server adds the two
+things the archive cannot know about:
+
+  * where the firmware images live;
+  * how to run the HAB unlock (run/unlock.ps1) and stream its output back.
 
 WebHID needs a secure context and ``fetch`` needs a real origin, so the page
 cannot be opened from the filesystem.
@@ -17,7 +20,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import mimetypes
+import os
+import subprocess
 import threading
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -39,6 +43,12 @@ MIME = {
     ".json": "application/json; charset=utf-8",
     ".bin": "application/octet-stream",
 }
+
+UNLOCK_SCRIPT_CANDIDATES = (
+    HERE.parent / "run" / "unlock.ps1",
+    HERE.parent / "unlock.ps1",
+    HERE / "unlock.ps1",
+)
 
 
 def sha256_of(path: Path) -> str:
@@ -72,6 +82,106 @@ def list_firmware() -> list[dict]:
     return out
 
 
+def find_unlock_script() -> Path | None:
+    for cand in UNLOCK_SCRIPT_CANDIDATES:
+        if cand.is_file():
+            return cand
+    return None
+
+
+class UnlockJob:
+    """One run of run/unlock.ps1, with its output kept for the page to poll."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.proc: subprocess.Popen | None = None
+        self.lines: list[str] = []
+        self.code: int | None = None
+        self.error: str | None = None
+        self.running = False
+
+    def snapshot(self, since: int = 0) -> dict:
+        with self._lock:
+            lines = self.lines[since:]
+            return {
+                "running": self.running,
+                "code": self.code,
+                "error": self.error,
+                "lines": lines,
+                "total": len(self.lines),
+            }
+
+    def start(self, dry_run: bool) -> str | None:
+        """Returns an error string, or None when the run was started."""
+        with self._lock:
+            if self.running:
+                return "already running"
+            script = find_unlock_script()
+            if not script:
+                return "run/unlock.ps1 not found"
+
+            self.lines = []
+            self.code = None
+            self.error = None
+            self.running = True
+
+            extra = " -DryRun" if dry_run else ""
+            # -Command 而不是 -File：只有这样才能先把控制台输出编码钉成 UTF-8，
+            # 否则中文会按 GBK 出来，页面上就是乱码。
+            inner = (
+                "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; "
+                f"& '{script}'{extra}"
+            )
+            cmd = [
+                "powershell.exe",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                inner,
+            ]
+            flags = 0
+            if os.name == "nt":
+                flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+
+            try:
+                self.proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    stdin=subprocess.DEVNULL,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    bufsize=1,
+                    creationflags=flags,
+                )
+            except OSError as exc:  # powershell.exe missing, etc.
+                self.running = False
+                self.error = str(exc)
+                self.code = -1
+                return str(exc)
+
+            threading.Thread(target=self._pump, args=(self.proc,), daemon=True).start()
+            return None
+
+    def _pump(self, proc: subprocess.Popen) -> None:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            text = line.rstrip("\r\n")
+            if not text.strip():
+                continue
+            with self._lock:
+                self.lines.append(text)
+        proc.wait()
+        with self._lock:
+            self.code = proc.returncode
+            self.running = False
+
+
+JOB = UnlockJob()
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -84,11 +194,25 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
+    # ------------------------------------------------------------- routing --
+
     def do_GET(self) -> None:  # noqa: N802
-        route = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        route = parsed.path
 
         if route == "/api/firmware":
             self._json({"files": list_firmware()})
+            return
+
+        if route == "/api/unlock/status":
+            since = 0
+            for part in parsed.query.split("&"):
+                if part.startswith("since="):
+                    try:
+                        since = int(part[6:])
+                    except ValueError:
+                        since = 0
+            self._json(JOB.snapshot(since))
             return
 
         if route.startswith("/api/firmware/"):
@@ -97,9 +221,38 @@ class Handler(SimpleHTTPRequestHandler):
 
         super().do_GET()
 
-    def _json(self, payload: dict) -> None:
+    def do_POST(self) -> None:  # noqa: N802
+        route = urlparse(self.path).path
+        if route != "/api/unlock":
+            self.send_error(404)
+            return
+
+        # 只接受本站页面发来的请求：别的网页偷偷 POST 过来也跑不了脚本。
+        origin = self.headers.get("Origin")
+        if origin and not self._same_origin(origin):
+            self.send_error(403, "cross-origin request")
+            return
+
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length) if length else b"{}"
+        try:
+            payload = json.loads(raw.decode("utf-8") or "{}")
+        except (ValueError, UnicodeDecodeError):
+            payload = {}
+
+        error = JOB.start(bool(payload.get("dryRun")))
+        if error:
+            self._json({"ok": False, "error": error}, status=409)
+            return
+        self._json({"ok": True})
+
+    def _same_origin(self, origin: str) -> bool:
+        host = self.headers.get("Host") or ""
+        return origin in {f"http://{host}", f"https://{host}"}
+
+    def _json(self, payload: dict, status: int = 200) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -137,6 +290,8 @@ def main() -> None:
     print(f"[ok] firmware dir  {FIRMWARE_DIR}")
     if not list_firmware():
         print("[!] that folder has no .bin yet -- drop the images you want to flash in there")
+    script = find_unlock_script()
+    print(f"[ok] unlock script {script}" if script else "[!] run/unlock.ps1 not found -- HAB unlock disabled")
     print("     Ctrl+C to stop")
 
     if not args.no_browser:

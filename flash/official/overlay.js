@@ -1,12 +1,15 @@
 /**
- * 底部工具条：选固件、开始刷写。
+ * 把谷歌那个刷写页削成"只剩操作"，并在第一步挂上 HAB 解锁。
  *
- * 页面本身是 Google 那套（SDP → flashloader → 擦写 → 复位），这里只做三件事：
- *   1. 跳过首页那张大 banner，直接落在「先把 Stadia 手柄插到电脑上」；
- *   2. 把 firmware 目录里的镜像列进下拉框，也允许临时挑一个本地文件；
- *   3. 把页面要下载的固件请求改写到选中的文件（XHR / fetch 两个口都拦）。
+ * 页面的骨架还是谷歌的（步骤条 + 说明 + 手柄图 + 底部按钮），流程也还是它自己的：
+ * 连上手柄 → 选固件 → 写入 → 复位。这里做四件事：
  *
- * 不去改它的 DOM 结构，也不去改它的状态机——它一换屏，我们的条还在。
+ *   1. 砍掉首页、选择页、条款弹窗、页脚、FAQ、法务声明，打开就是第一步；
+ *   2. 把步骤条改成我们实际在做的事（连接 / 解锁 / 刷写 / 完成）；
+ *   3. 在第一步插一块「解锁 HAB」面板：警告、告诫、调起虚拟机、实时日志；
+ *   4. 底部一条选固件的工具条，选中的镜像会替换页面本来要下载的文件。
+ *
+ * 不去改它的状态机——它一换屏，我们的东西自己回来。
  */
 (function () {
   "use strict";
@@ -15,7 +18,6 @@
 
   var S = {
     fw: ZH ? "固件" : "Firmware",
-    go: ZH ? "开始刷写" : "Flash",
     lang: ZH ? "语言" : "Language",
     empty: ZH ? "firmware 目录里没有 .bin，放一个进去或选本地文件" : "no .bin in firmware/ — drop one in, or pick a local file",
     loading: ZH ? "正在读取固件列表…" : "loading firmware…",
@@ -27,9 +29,52 @@
     custom: ZH ? "自定义" : "custom",
     customHint: ZH ? "自定义镜像：会走蓝牙模式那条流程，页面上的步骤文字仅供参考" : "custom image: runs the Bluetooth-mode flow; the page's wording is only a guide",
     badFile: ZH ? "这个文件读不出来，换一个试试" : "could not read that file — try another",
+    barHint: ZH ? "选好固件，再按页面上的「继续」开始写入" : "pick an image, then press Continue on the page",
+
+    uTag: ZH ? "不可逆" : "one-way",
+    uTitle: ZH ? "解锁 HAB（烧断熔丝）" : "Unlock HAB (blow the fuse)",
+    uLead: ZH
+      ? "要写非官方固件，先得把手柄的 HAB 熔丝烧断。这一步真的会改变硬件状态，做完没有回头路。"
+      : "Writing unofficial firmware means blowing the controller's HAB fuse first. This really does change the hardware, and there is no way back.",
+    uPoints: ZH
+      ? [
+          "熔丝烧断后无法恢复：手柄不再校验 Google 签名，任何固件都能写进去，也没法变回出厂状态。",
+          "需要 VirtualBox 7.x。没装的话脚本会直接退出，不会碰手柄。",
+          "本机不能是虚拟机、云主机或远程桌面——VirtualBox 拿不到 USB 设备。",
+          "解锁过程中不要拔线，也不要按手柄上的键。",
+          "手柄必须先在 SDP 模式（设备 ID 1FC9:0135）。脚本最多等 150 秒，等不到就退出。",
+          "解锁完要拔线重插、再进一次 SDP，才能继续刷固件。",
+          "中途失败不会弄坏手柄，按上面三步重来一次即可。",
+        ]
+      : [
+          "The fuse is permanent: the controller stops checking Google's signature, accepts any image, and cannot be returned to factory state.",
+          "VirtualBox 7.x is required. Without it the script exits immediately and never touches the controller.",
+          "This machine must not be a VM, a cloud host or a remote desktop — VirtualBox cannot take the USB device there.",
+          "Do not unplug the cable or press anything on the controller while it runs.",
+          "The controller must already be in SDP mode (device ID 1FC9:0135). The script waits up to 150 seconds.",
+          "After unlocking, unplug and replug, then re-enter SDP before flashing.",
+          "A failed run does not damage the controller — redo the three steps and try again.",
+        ],
+    uGo: ZH ? "开始解锁（启动虚拟机）" : "Unlock now (start the VM)",
+    uRunning: ZH ? "正在运行虚拟机…" : "running the VM…",
+    uLogEmpty: ZH ? "（还没有输出）" : "(no output yet)",
+    uDone: ZH
+      ? "解锁完成。拔线重插，重新进一次 SDP 模式，然后按页面上的「继续」刷固件。"
+      : "Unlocked. Unplug and replug, re-enter SDP, then press Continue to flash.",
+    uFail: ZH ? "解锁没有完成。" : "The unlock did not finish.",
+    uConfirmTitle: ZH ? "确认烧断熔丝？" : "Blow the fuse?",
+    uConfirmBody: ZH
+      ? "这一步不可逆。熔丝一旦烧断，手柄就不再校验 Google 的签名，任何人都能往里写固件——包括你自己编译的。没有撤销，也没有办法恢复成出厂状态。"
+      : "This cannot be undone. Once the fuse is blown the controller stops checking Google's signature and accepts any image, including one you built yourself. There is no undo and no way back to factory state.",
+    uConfirmOk: ZH ? "我明白，开始解锁" : "I understand, unlock it",
+    uConfirmNo: ZH ? "取消" : "Cancel",
+    uNoScript: ZH ? "服务器没找到 run/unlock.ps1，解锁不可用。" : "run/unlock.ps1 was not found on the server; unlocking is unavailable.",
+    uBusy: ZH ? "已经有一个解锁在跑了，等它结束。" : "an unlock is already running — wait for it to finish.",
   };
 
   var LOCAL = "__local__";
+
+  /* ============================================================ 固件列表 */
 
   function kindOf(name) {
     var n = String(name || "").toLowerCase();
@@ -46,9 +91,7 @@
 
   var files = [];
   var current = null;
-  var sel, btnGo, hint, bar, spacer, fileInput;
-
-  /* ------------------------------------------------------------ 网络改写 */
+  var sel, hint, bar, spacer, fileInput;
 
   // 页面取固件走 ./data/<name>；把它换成用户选中的文件。loader 不能动。
   function rewrite(url) {
@@ -79,119 +122,10 @@
     };
   }
 
-  /* ------------------------------------------------------------ 跳过首页 */
-
-  // 前面三屏都是过场：首页「用蓝牙无线畅玩」→「你想对 Stadia 手柄做什么」→ 条款弹窗。
-  // 替用户点掉，直接落在真正的第一步（插上手柄）。
-  function visible(node) {
-    return !!(node && node.offsetParent !== null);
-  }
-
-  function heroCta() {
-    var cta = document.getElementById("main-call-to-action");
-    return visible(cta) ? cta.querySelector('[jsaction*="selectBruce"]') || cta : null;
-  }
-
-  // 选择页 = 同时有「切蓝牙」和「检查模式」两张卡，首页和步骤页都没有这个组合
-  function choiceCard() {
-    var probe = document.querySelector('[jsaction*="checkMode"]');
-    if (!visible(probe)) return null;
-    var btns = document.querySelectorAll('[jsaction*="selectBruce"]');
-    for (var i = 0; i < btns.length; i++) {
-      if (visible(btns[i])) return btns[i];
-    }
-    return null;
-  }
-
-  function termsDialog() {
-    var d = document.getElementById("active-dialog");
-    if (!d || !d.open) return null;
-    var title = d.querySelector("#active-dialog-title");
-    var t = title ? title.textContent : "";
-    if (t.indexOf("条款") < 0 && t.toLowerCase().indexOf("terms") < 0) return null;
-    return d;
-  }
-
-  function acceptTerms() {
-    var d = termsDialog();
-    if (!d || d.dataset.fwDone) return;
-    var cb = d.querySelector("#dialog-checkbox");
-    var go = d.querySelector('[jsaction*="agreeToTerms"]');
-    if (!cb || !go) return;
-    d.dataset.fwDone = "1";
-    if (!cb.checked) cb.click();
-    setTimeout(function () {
-      if (!go.disabled) go.click();
-    }, 150);
-  }
-
-  function skipLanding() {
-    var clicks = 0;
-    var last = 0;
-    var ticks = 0;
-    var idle = 0;
-    var t = setInterval(function () {
-      ticks += 1;
-      if (ticks > 75) { clearInterval(t); return; } // 最多 15 秒
-
-      var target = heroCta() || choiceCard();
-      var dialog = termsDialog();
-      if (dialog) acceptTerms();
-
-      if (!target && !dialog) {
-        // 连续几次都看不到过场，说明已经到步骤页了
-        if (++idle >= 5) clearInterval(t);
-        return;
-      }
-      idle = 0;
-      if (!target) return;
-
-      var now = Date.now();
-      if (now - last < 500 || clicks >= 3) return;   // 等它换屏，别连点
-      last = now;
-      clicks += 1;
-      target.click();
-    }, 200);
-  }
-
-  /* ------------------------------------------------------------ 触发动作 */
-
-  // 页面用 Closure 的事件委托（document 上读 [jsaction]），动态元素同样能触发。
-  function fire(action) {
-    var b = document.createElement("button");
-    b.setAttribute("jsaction", "click:" + action);
-    b.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px";
-    document.body.appendChild(b);
-    b.click();
-    setTimeout(function () {
-      if (b.parentNode) b.parentNode.removeChild(b);
-    }, 0);
-  }
-
-  function startFlow() {
-    if (!current) return;
-    if (current.kind === "stock") {
-      fire("revertToGotham");
-    } else {
-      // 蓝牙模式和自定义都走蓝牙那条入口；首页有现成的 CTA，优先点它。
-      var cta = document.getElementById("main-call-to-action");
-      if (cta && cta.offsetParent !== null) cta.click();
-      else fire("selectBruce");
-    }
-  }
-
-  /* -------------------------------------------------------------- 界面 */
-
   function setHint(text, warn) {
     hint.textContent = text || "";
     hint.style.display = text ? "block" : "none";
     hint.className = "fwbar-hint" + (warn ? " warn" : "");
-  }
-
-  function syncButtons() {
-    btnGo.disabled = !current;
-    if (current && current.kind === "custom") setHint(S.customHint, false);
-    else setHint("", false);
   }
 
   function choose(name) {
@@ -203,7 +137,8 @@
     try {
       localStorage.setItem("stadia-fw-file", name || "");
     } catch (e) {}
-    syncButtons();
+    if (current && current.kind === "custom") setHint(S.customHint, false);
+    else setHint(S.barHint, false);
   }
 
   function addLocalFile(file) {
@@ -219,73 +154,13 @@
       local: true,
       url: URL.createObjectURL(file),
     };
-    // 同名就替换掉原来那条，免得列表里出现两个一样的名字（select 的 value 会撞）
+    // 同名就替换掉原来那条，免得 select 的 value 撞车
     var replaced = false;
     for (var i = 0; i < files.length; i++) {
       if (files[i].name === entry.name) { files[i] = entry; replaced = true; break; }
     }
     if (!replaced) files.push(entry);
     fillSelect(entry.name);
-  }
-
-  function buildBar() {
-    bar = document.createElement("div");
-    bar.className = "fwbar";
-    bar.innerHTML =
-      '<div class="fwbar-row">' +
-      '<span class="fwbar-label"></span>' +
-      '<select class="fwbar-select" id="fwbar-select"></select>' +
-      '<button class="fwbar-btn primary" id="fwbar-go" type="button"></button>' +
-      '<span class="fwbar-gap"></span>' +
-      '<select class="fwbar-select lang" id="fwbar-lang" aria-label="language">' +
-      '<option value="index_zh.html">中文</option>' +
-      '<option value="index.html">English</option>' +
-      "</select>" +
-      "</div>" +
-      '<div class="fwbar-hint" style="display:none"></div>';
-    document.body.appendChild(bar);
-
-    // 给底部条让出位置：不动 body 的 padding（那会把顶部导航顶出视口），
-    // 只在文档末尾放一个等高的占位块。
-    spacer = document.createElement("div");
-    spacer.className = "fwbar-spacer";
-    spacer.setAttribute("aria-hidden", "true");
-    document.body.appendChild(spacer);
-
-    fileInput = document.createElement("input");
-    fileInput.type = "file";
-    fileInput.accept = ".bin,.img";
-    fileInput.style.display = "none";
-    document.body.appendChild(fileInput);
-    fileInput.addEventListener("change", function () {
-      addLocalFile(fileInput.files && fileInput.files[0]);
-      fileInput.value = "";
-    });
-
-    bar.querySelector(".fwbar-label").textContent = S.fw;
-    sel = bar.querySelector("#fwbar-select");
-    btnGo = bar.querySelector("#fwbar-go");
-    hint = bar.querySelector(".fwbar-hint");
-    var langSel = bar.querySelector("#fwbar-lang");
-
-    btnGo.textContent = S.go;
-    langSel.value = ZH ? "index_zh.html" : "index.html";
-
-    sel.addEventListener("change", function () {
-      if (sel.value === LOCAL) {
-        fileInput.click();
-        sel.value = current ? current.name : "";
-        return;
-      }
-      choose(sel.value);
-    });
-    btnGo.addEventListener("click", startFlow);
-    langSel.addEventListener("change", function () {
-      try {
-        localStorage.setItem("stadia-flash-lang", langSel.value === "index_zh.html" ? "zh" : "en");
-      } catch (e) {}
-      location.href = langSel.value;
-    });
   }
 
   function fillSelect(want) {
@@ -314,23 +189,23 @@
 
     var pick = "";
     for (var j = 0; j < files.length; j++) if (files[j].name === want) pick = want;
-    if (!pick) for (var j2 = 0; j2 < files.length; j2++) if (files[j2].name === saved) pick = saved;
+    if (!pick) for (var k = 0; k < files.length; k++) if (files[k].name === saved) pick = saved;
 
     // 默认值别落在 DVT 的 dev 固件上：先找量产的 pvt/prod，再退到原厂。
     if (!pick) {
       var rank = function (f) {
         var n = f.name.toLowerCase();
-        if (n.indexOf("pvt") >= 0 && n.indexOf("prod") >= 0) return 0;   // bruce_pvt_a_prod
-        if (n.indexOf("gotham-pvt") >= 0) return 1;                      // 原厂 OTA
+        if (n.indexOf("pvt") >= 0 && n.indexOf("prod") >= 0) return 0;
+        if (n.indexOf("gotham-pvt") >= 0) return 1;
         if (n.indexOf("pvt") >= 0) return 2;
         if (f.kind === "bt") return 3;
         if (f.kind === "stock") return 4;
         return 5;
       };
       var best = -1;
-      for (var k = 0; k < files.length; k++) {
-        var r = rank(files[k]);
-        if (best < 0 || r < best) { best = r; pick = files[k].name; }
+      for (var m = 0; m < files.length; m++) {
+        var r = rank(files[m]);
+        if (best < 0 || r < best) { best = r; pick = files[m].name; }
       }
     }
     if (!pick && files.length) pick = files[0].name;
@@ -339,29 +214,6 @@
     choose(pick);
   }
 
-  /** 页面自己会把页脚的语言下拉重渲染成 20 种（大部分文件我们已经不带），收成两种。 */
-  function pruneLang() {
-    var sel = document.getElementById("language-selector");
-    if (!sel) return;
-    var zh = /index_zh\.html$/.test(location.pathname);
-    if (!(sel.options.length === 2 && sel.options[0].value === "index_zh.html")) {
-      sel.innerHTML =
-        '<option value="index_zh.html">中文</option><option value="index.html">English</option>';
-    }
-    sel.value = zh ? "index_zh.html" : "index.html";
-  }
-
-  /** 页面切屏时会重写容器，底条和占位块要能自己回来。 */
-  function ensureMounted() {
-    if (!document.body.contains(bar)) document.body.appendChild(bar);
-    if (!document.body.contains(spacer)) document.body.appendChild(spacer);
-    if (!document.body.contains(fileInput)) document.body.appendChild(fileInput);
-    pruneLang();
-  }
-
-  /* ------------------------------------------------------------ 读列表 */
-
-  // 往 firmware 目录里丢文件不用刷新页面：隔几秒对一次名字，变了就重建。
   var signature = "";
 
   function fetchList(initial) {
@@ -382,14 +234,13 @@
       if (!initial && sig === signature) return;
       signature = sig;
 
-      // 本地临时文件要留着，不能被一次轮询冲掉；和目录重名的以目录为准
+      // 本地临时文件要留着，不能被轮询冲掉；和目录重名的以目录为准
       var taken = {};
       for (var i = 0; i < list.length; i++) taken[list[i].name] = 1;
       var locals = files.filter(function (f) { return f.local && !taken[f.name]; });
       files = list.concat(locals);
 
-      var keep = current ? current.name : "";
-      fillSelect(keep);
+      fillSelect(current ? current.name : "");
     };
     xhr.onerror = function () {
       if (initial) fillSelect("");
@@ -397,30 +248,391 @@
     xhr.send();
   }
 
-  function load() {
+  /* ========================================================== 解锁 HAB */
+
+  var U = {
+    state: "idle",     // idle | running | done | failed
+    code: null,
+    error: null,
+    lines: [],
+    total: 0,
+    timer: null,
+    panel: null,
+  };
+
+  function codeText(code) {
+    if (code === 0) return S.uDone;
+    if (code === 1) {
+      return ZH
+        ? "没等到设备，或者虚拟机没拿到它。确认手柄在 SDP 模式（1FC9:0135）后重来一次。"
+        : "The controller never showed up, or the VM could not take it. Make sure it is in SDP mode (1FC9:0135) and retry.";
+    }
+    if (code === 2) {
+      return ZH
+        ? "环境不全：没找到 VirtualBox 7.x，或者 unlock.iso 不在 dist/ 里。"
+        : "Missing pieces: VirtualBox 7.x was not found, or unlock.iso is not in dist/.";
+    }
+    if (code === 3) {
+      return ZH
+        ? "VirtualBox 建不出虚拟机，或者拒绝启动。看上面日志的最后几行。"
+        : "VirtualBox could not create or start the VM. Check the last lines of the log.";
+    }
+    if (code === 4) {
+      return ZH
+        ? "载荷写进去了，但设备没有变成 FR Blank。重新进 SDP 再跑一次。"
+        : "The payload went in, but the device is not FR Blank. Re-enter SDP and run it again.";
+    }
+    return S.uFail;
+  }
+
+  function buildPanel() {
+    var el = document.createElement("div");
+    el.className = "fwunlock";
+
+    var head = document.createElement("div");
+    head.className = "fwunlock-head";
+    head.innerHTML = '<span class="fwunlock-tag"></span><h2 class="fwunlock-title"></h2>';
+    head.querySelector(".fwunlock-tag").textContent = S.uTag;
+    head.querySelector(".fwunlock-title").textContent = S.uTitle;
+
+    var lead = document.createElement("p");
+    lead.className = "fwunlock-lead";
+    lead.textContent = S.uLead;
+
+    var list = document.createElement("ul");
+    list.className = "fwunlock-list";
+    for (var i = 0; i < S.uPoints.length; i++) {
+      var li = document.createElement("li");
+      li.textContent = S.uPoints[i];
+      list.appendChild(li);
+    }
+
+    var actions = document.createElement("div");
+    actions.className = "fwunlock-actions";
+    var go = document.createElement("button");
+    go.type = "button";
+    go.className = "fwunlock-btn";
+    go.textContent = S.uGo;
+    go.addEventListener("click", function () {
+      if (U.state === "running") return;
+      askConfirm(startUnlock);
+    });
+    var status = document.createElement("span");
+    status.className = "fwunlock-status";
+    actions.appendChild(go);
+    actions.appendChild(status);
+
+    var log = document.createElement("pre");
+    log.className = "fwunlock-log";
+
+    el.appendChild(head);
+    el.appendChild(lead);
+    el.appendChild(list);
+    el.appendChild(actions);
+    el.appendChild(log);
+
+    U.panel = el;
+    return el;
+  }
+
+  function renderUnlock() {
+    var el = U.panel;
+    if (!el || !document.body.contains(el)) return;
+    var go = el.querySelector(".fwunlock-btn");
+    var status = el.querySelector(".fwunlock-status");
+    var log = el.querySelector(".fwunlock-log");
+
+    el.className = "fwunlock " + (U.state === "done" ? "ok" : U.state === "failed" ? "bad" : "");
+
+    if (U.state === "running") {
+      go.disabled = true;
+      go.textContent = S.uRunning;
+      status.textContent = "";
+    } else if (U.state === "done") {
+      go.disabled = false;
+      go.textContent = S.uGo;
+      status.textContent = codeText(0);
+    } else if (U.state === "failed") {
+      go.disabled = false;
+      go.textContent = S.uGo;
+      status.textContent = U.error || codeText(U.code);
+    } else {
+      go.disabled = false;
+      go.textContent = S.uGo;
+      status.textContent = "";
+    }
+
+    var body = U.lines.length ? U.lines.slice(-300).join("\n") : S.uLogEmpty;
+    if (log.textContent !== body) {
+      log.textContent = body;
+      log.scrollTop = log.scrollHeight;
+    }
+    log.style.display = U.state === "idle" ? "none" : "block";
+  }
+
+  function ensureUnlockPanel() {
+    var verify = document.querySelector('[jsaction*="verifyController"]');
+    if (!verify) return;
+    var grid = verify.closest(".MainContentContainer");
+    if (!grid) return;
+
+    // 只能挂在最后一个：页面是按下标写自己的子节点的，插在中间会把它的
+    // 底部按钮栏挤到我们身上（内容被覆盖成空盒子）。位置交给 CSS 的 order。
+    var broken = U.panel && (grid.contains(U.panel) ? U.panel.childElementCount === 0 : true);
+    if (!U.panel || broken || !grid.contains(U.panel)) {
+      if (U.panel && U.panel.parentNode) U.panel.parentNode.removeChild(U.panel);
+      grid.appendChild(buildPanel());
+    }
+    renderUnlock();
+  }
+
+  function pollUnlock() {
+    if (U.timer) return;
+    U.timer = setInterval(function () {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", "api/unlock/status?since=" + U.total);
+      xhr.onload = function () {
+        var d = {};
+        try { d = JSON.parse(xhr.responseText); } catch (e) { return; }
+        if (d.lines && d.lines.length) {
+          U.lines = U.lines.concat(d.lines);
+          U.total = d.total;
+        }
+        if (!d.running) {
+          clearInterval(U.timer);
+          U.timer = null;
+          U.code = d.code;
+          U.error = d.error;
+          U.state = d.code === 0 ? "done" : "failed";
+        }
+        renderUnlock();
+      };
+      xhr.send();
+    }, 700);
+  }
+
+  function startUnlock() {
+    U.state = "running";
+    U.code = null;
+    U.error = null;
+    U.lines = [];
+    U.total = 0;
+    renderUnlock();
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "api/unlock");
+    xhr.setRequestHeader("Content-Type", "application/json");
+    xhr.onload = function () {
+      var d = {};
+      try { d = JSON.parse(xhr.responseText); } catch (e) {}
+      if (!d.ok) {
+        U.state = "failed";
+        U.error =
+          d.error === "run/unlock.ps1 not found" ? S.uNoScript
+          : d.error === "already running" ? S.uBusy
+          : (d.error || S.uFail);
+        renderUnlock();
+        return;
+      }
+      pollUnlock();
+    };
+    xhr.onerror = function () {
+      U.state = "failed";
+      U.error = S.uFail;
+      renderUnlock();
+    };
+    xhr.send("{}");
+  }
+
+  /** 自己的确认框，样式跟着页面走，不用谷歌那个带条款的。 */
+  function askConfirm(onOk) {
+    var m = document.createElement("div");
+    m.className = "fwmodal";
+    m.innerHTML =
+      '<div class="fwmodal-box" role="dialog" aria-modal="true">' +
+      '<h3 class="fwmodal-title"></h3>' +
+      '<p class="fwmodal-body"></p>' +
+      '<div class="fwmodal-actions">' +
+      '<button type="button" class="fwmodal-btn" data-act="no"></button>' +
+      '<button type="button" class="fwmodal-btn danger" data-act="ok"></button>' +
+      "</div></div>";
+    m.querySelector(".fwmodal-title").textContent = S.uConfirmTitle;
+    m.querySelector(".fwmodal-body").textContent = S.uConfirmBody;
+    m.querySelector('[data-act="no"]').textContent = S.uConfirmNo;
+    m.querySelector('[data-act="ok"]').textContent = S.uConfirmOk;
+
+    function close() {
+      if (m.parentNode) m.parentNode.removeChild(m);
+      document.removeEventListener("keydown", onKey);
+    }
+    function onKey(e) {
+      if (e.key === "Escape") close();
+    }
+    m.addEventListener("click", function (e) {
+      var act = e.target && e.target.getAttribute && e.target.getAttribute("data-act");
+      if (e.target === m || act === "no") close();
+      if (act === "ok") { close(); onOk(); }
+    });
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(m);
+    m.querySelector('[data-act="ok"]').focus();
+  }
+
+  /* ============================================== 把谷歌的前后场去掉 */
+
+  function visible(node) {
+    return !!(node && node.offsetParent !== null);
+  }
+
+  function heroCta() {
+    var cta = document.getElementById("main-call-to-action");
+    return visible(cta) ? cta.querySelector('[jsaction*="selectBruce"]') || cta : null;
+  }
+
+  // 选择页 = 同时有「切蓝牙」和「检查模式」两张卡
+  function choiceCard() {
+    var probe = document.querySelector('[jsaction*="checkMode"]');
+    if (!visible(probe)) return null;
+    var btns = document.querySelectorAll('[jsaction*="selectBruce"]');
+    for (var i = 0; i < btns.length; i++) {
+      if (visible(btns[i])) return btns[i];
+    }
+    return null;
+  }
+
+  // 页面偶尔会回到首页（比如它自己的返回），一直盯着，见到就点进去
+  function keepInFlow() {
+    var target = heroCta() || choiceCard();
+    if (!target) return;
+    var now = Date.now();
+    if (keepInFlow.last && now - keepInFlow.last < 600) return;
+    keepInFlow.last = now;
+    target.click();
+  }
+
+  /** 步骤条换成我们真正在做的事。 */
+  function relabelSteps() {
+    var labels = ZH ? ["连接", "解锁", "刷写", "完成"] : ["Connect", "Unlock", "Flash", "Done"];
+    var nodes = document.querySelectorAll(".StepLabel");
+    if (nodes.length !== labels.length) return;
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].textContent !== labels[i]) nodes[i].textContent = labels[i];
+    }
+  }
+
+  /* ============================================================== 界面 */
+
+  function buildBar() {
+    bar = document.createElement("div");
+    bar.className = "fwbar";
+    bar.innerHTML =
+      '<div class="fwbar-row">' +
+      '<span class="fwbar-label"></span>' +
+      '<select class="fwbar-select" id="fwbar-select"></select>' +
+      '<span class="fwbar-gap"></span>' +
+      '<select class="fwbar-select lang" id="fwbar-lang" aria-label="language">' +
+      '<option value="index_zh.html">中文</option>' +
+      '<option value="index.html">English</option>' +
+      "</select>" +
+      "</div>" +
+      '<div class="fwbar-hint" style="display:none"></div>';
+    document.body.appendChild(bar);
+
+    // 给底部条让出位置：不动 body 的 padding（那会把顶部导航顶出视口），
+    // 只在文档末尾放一个等高的占位块。
+    spacer = document.createElement("div");
+    spacer.className = "fwbar-spacer";
+    spacer.setAttribute("aria-hidden", "true");
+    document.body.appendChild(spacer);
+
+    fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = ".bin,.img";
+    fileInput.style.display = "none";
+    document.body.appendChild(fileInput);
+    fileInput.addEventListener("change", function () {
+      addLocalFile(fileInput.files && fileInput.files[0]);
+      fileInput.value = "";
+    });
+
+    bar.querySelector(".fwbar-label").textContent = S.fw;
+    sel = bar.querySelector("#fwbar-select");
+    hint = bar.querySelector(".fwbar-hint");
+    var langSel = bar.querySelector("#fwbar-lang");
+    langSel.value = ZH ? "index_zh.html" : "index.html";
+
+    sel.addEventListener("change", function () {
+      if (sel.value === LOCAL) {
+        fileInput.click();
+        sel.value = current ? current.name : "";
+        return;
+      }
+      choose(sel.value);
+    });
+    langSel.addEventListener("change", function () {
+      try {
+        localStorage.setItem("stadia-flash-lang", langSel.value === "index_zh.html" ? "zh" : "en");
+      } catch (e) {}
+      location.href = langSel.value;
+    });
+  }
+
+  function ensureMounted() {
+    if (!document.body.contains(bar)) document.body.appendChild(bar);
+    if (!document.body.contains(spacer)) document.body.appendChild(spacer);
+    if (!document.body.contains(fileInput)) document.body.appendChild(fileInput);
+    relabelSteps();
+    ensureUnlockPanel();
+  }
+
+  // 监听整棵子树，自己的写入也会触发回调，所以合并成一次，避免自己踩自己
+  var mounting = false;
+
+  function scheduleMount() {
+    if (mounting) return;
+    mounting = true;
+    setTimeout(function () {
+      mounting = false;
+      ensureMounted();
+    }, 30);
+  }
+
+  // 刷新页面时如果上一次解锁还在跑，接着显示；已经跑完的旧结果不往新页面上搬
+  function adoptRunning() {
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", "api/unlock/status?since=0");
+    xhr.onload = function () {
+      var d = {};
+      try { d = JSON.parse(xhr.responseText); } catch (e) { return; }
+      if (!d.running) return;
+      U.state = "running";
+      U.lines = d.lines || [];
+      U.total = d.total || 0;
+      renderUnlock();
+      pollUnlock();
+    };
+    xhr.send();
+  }
+
+  function boot() {
     buildBar();
     window.scrollTo(0, 0);
     setTimeout(function () { window.scrollTo(0, 0); }, 400);
     setHint(S.loading, false);
     fetchList(true);
     setInterval(function () { fetchList(false); }, 3000);
-  }
 
-  function watch() {
     ensureMounted();
-    new MutationObserver(ensureMounted).observe(document.body, { childList: true });
-    // 页面渲染是异步的，头几百毫秒里多补几次
-    var n = 0;
-    var t = setInterval(function () {
-      ensureMounted();
-      if (++n > 20) clearInterval(t);
-    }, 250);
-  }
+    // 页面换屏是替换子树，不监听 subtree 就收不到
+    new MutationObserver(scheduleMount).observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
 
-  function boot() {
-    load();
-    watch();
-    skipLanding();
+    keepInFlow();
+    setInterval(keepInFlow, 900);
+
+    adoptRunning();
   }
 
   if (document.readyState === "loading") {

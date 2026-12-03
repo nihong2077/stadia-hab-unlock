@@ -133,9 +133,10 @@ python flash/serve.py        # http://127.0.0.1:8788
 ```
 
 页面就是谷歌当年 `stadia.google.com/controller/` 那一套（SDP → flashloader → 擦写 → 复位），
-文案、步骤标题、按钮、条款弹窗都译成了中文，中英可切。打开就是第一步「先把 Stadia 手柄插到电脑上」，
-首页和中间那两屏导航、条款弹窗都替你点掉了。底部一条工具条：选固件 → 开始刷写。固件放
-`flash/firmware/`（不进仓库），也可以临时挑一个别处的 `.bin`；细节和译法见
+文案全部译成中文、中英可切，然后削到只剩操作：首页、选择页、条款弹窗、页脚、FAQ、法务声明
+全去掉，步骤条改成「连接 → 解锁 → 刷写 → 完成」。第一步下面挂着一块解锁面板——点一下就把
+虚拟机调起来烧熔丝，日志实时回到页面上，弹窗先把「不可逆」讲清楚。底部一条工具条选固件，
+放 `flash/firmware/`（不进仓库）或临时挑一个别处的 `.bin` 都行；细节见
 [flash/README.md](flash/README.md)。
 
 ### 从源码构建
@@ -356,12 +357,12 @@ python flash/serve.py        # http://127.0.0.1:8788
 ```
 
 The page is the real thing from `stadia.google.com/controller/` (SDP → flashloader →
-erase → write → reset); every label, step heading, button and dialog is translated, and
-you can switch languages. It opens straight on the first step, "plug your controller in" —
-the marketing pages and the terms dialog in front of it are clicked through for you. A bar
-at the bottom picks the image. Images live in `flash/firmware/` (not committed), or you can
-pick any `.bin` from elsewhere. Details and the translation setup:
-[flash/README.md](flash/README.md).
+erase → write → reset), fully localised, then cut down to operations only: the front page, the
+"what do you want to do" screen, the terms dialog, the footer, the FAQ and the legal text are gone,
+and the stepper reads "Connect → Unlock → Flash → Done". Step one carries an unlock panel: one
+button starts the VM, burns the fuse and streams its log back into the page, behind a dialog that
+says plainly that it cannot be undone. A bar at the bottom picks the image from `flash/firmware/`
+(not committed) or from anywhere on disk. Details: [flash/README.md](flash/README.md).
 
 ### Build from source
 
