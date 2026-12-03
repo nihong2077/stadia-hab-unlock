@@ -6,7 +6,8 @@
 
 ## 中文
 
-用一台 24 MB 的 Linux 虚拟机，给 **Google Stadia 手柄**解开安全启动（NXP HAB）。
+在 Windows 上给 **Google Stadia 手柄**解开安全启动（NXP HAB），然后把固件刷进去——
+一台 24 MB 的虚拟机负责过前面那道墙，剩下的事在一个本地网页里做完。
 
 ### 为什么要做这个项目
 
@@ -34,6 +35,19 @@
 用完虚拟机自己关机，宿主机上什么都不留。所以这台虚拟机不是"为了方便"，
 而是这个方案在 Windows 上唯一能成立的形式。
 
+### 它现在做两件事
+
+这个仓库最早只解决「解锁」：把熔丝烧断，让手柄接受未签名固件。后来把刷固件也接了进来——
+解锁完总得写点什么，而谷歌当年那个刷写页面已经下线了。
+
+| | 做什么 | 怎么跑 | 需要什么 |
+|---|---|---|---|
+| **解锁 HAB** | 烧断熔丝，一只手柄只做一次 | `unlock.bat`，或在网页里点「开始解锁」 | VirtualBox 7.x + `unlock.iso` |
+| **刷固件** | 把任意镜像写进手柄，可反复 | `python flash/serve.py`，浏览器里走五步 | Chrome / Edge（WebHID） |
+
+两件事在网页里是接上的：**连接 → 解锁 → 解锁 HAB → 刷写 → 完成**。手柄已经是 `FR`
+（解锁过）的话，HAB 那一步读完设备名就放行，直接去刷。
+
 ### 先说清楚：这一步不可逆
 
 烧的是 eFuse，写完没有回头路。`FIELD_RETURN` 会把 MCU 变成「field return」状态：
@@ -47,6 +61,9 @@
    镜像已经在里面，不用构建、不用装 Python。
 3. 双击 `unlock.bat`。
 4. 手柄先按下面两步进入 SDP 模式，然后跟着屏幕上的提示走。
+
+> 想接着把固件也刷了，解锁完之后跑 `python flash/serve.py`（只用标准库），
+> 浏览器打开 `http://127.0.0.1:8788`，见下面「刷固件」。
 
 #### 第一步 · 按住 ⋯，插上数据线
 
@@ -123,23 +140,38 @@ macOS 走 `IOHIDDevice` 也可以，本仓库未附脚本。
 代价是一次安装 VirtualBox。熔丝烧断之后，后面每次刷固件都走正常的 WebHID 通道。
 细节见 [docs/why-a-vm.md](docs/why-a-vm.md)。
 
-### 解锁之后：刷固件
+### 刷固件（网页）
 
-熔丝烧断之后，写固件就走正常的 WebHID 通道了，不需要虚拟机。仓库里带了谷歌那个刷写页面的
-本地存档，并补了一套中文：
+熔丝烧断之后，写固件走正常的 WebHID，不需要虚拟机。仓库带了谷歌当年那个刷写页面的本地存档：
 
 ```sh
 python flash/serve.py        # http://127.0.0.1:8788
 ```
 
-页面就是谷歌当年 `stadia.google.com/controller/` 那一套（SDP → flashloader → 擦写 → 复位），
-文案全部译成中文、中英可切，然后削到只剩操作：首页、选择页、条款弹窗、页脚、FAQ、法务声明
-全去掉，步骤条换成自己的五步「连接 → 解锁 → 解锁 HAB → 刷写 → 完成」。前两步还是原来的图文
-演示：插上手柄验证，然后拔线按住 ⋯ 插上、按那四个键进 DAP；在这一步点「继续」时才会弹出 HAB
-那一小步——页面从 Chrome 读手柄名，`SP` 开头说明熔丝还在，当场把虚拟机调起来烧掉；`FR` 开头
-说明已经解锁过，直接跳去刷固件。烧之前有「不可逆」弹窗和一份代价清单，日志实时回到页面上。
-底部一条工具条选固件，放 `flash/firmware/`（不进仓库）或临时挑一个别处的 `.bin` 都行；细节见
-[flash/README.md](flash/README.md)。
+只用 Python 标准库，不用装依赖；浏览器要 **Chrome 或 Edge**（WebHID 只有它们支持）。
+
+页面被削到只剩操作：首页、「你想做什么」选择页、条款弹窗、页脚、FAQ、法务声明全去掉，
+打开就是第一步。步骤条换成自己的五步 **连接 → 解锁 → 解锁 HAB → 刷写 → 完成**。
+
+- **连接 / 解锁**：还是谷歌原来的图文演示——插上手柄验证，然后拔线、按住 **⋯** 插上、
+  依次按 **⋯、Assistant、A、Y** 进 DAP。
+- **解锁 HAB**：在这一步点「继续」时才弹出。页面从 Chrome 读手柄名：`SP` 开头说明熔丝还在，
+  当场把虚拟机调起来烧掉；`FR` 开头说明已经解锁过，直接放行。烧之前有「不可逆」弹窗和一份
+  代价清单，虚拟机的串口日志实时回到页面上。没装 VirtualBox 会先弹窗给下载链接，装完点
+  「我装好了，重新检查」再查一遍；`unlock.iso` 缺失也会单独提示。
+- **刷写**：写进去的就是底部下拉里选的那一份。
+
+选固件：
+
+- 下拉默认停在「**— 选择固件 —**」，不预选；第一步点「继续」时还没选，就停在原地、闪一下
+  下拉框并提示先选。
+- `flash/firmware/` 里的 `.bin` 自动列出来（丢一个进去三秒内出现，不用重启服务）；
+  最后一项「＋ 选择本地固件…」可以从磁盘任意位置挑，不用先拷进去。
+- 选中的文件会替换页面本来要下载的那个镜像，流程还是页面自己的
+  SDP → flashloader → 擦写 → 复位。
+
+所以原厂 Wi-Fi、蓝牙模式、**自己改过的镜像**（比如把服务器地址改到局域网的那种补丁固件）
+都走同一条路。细节和译法见 [flash/README.md](flash/README.md)。
 
 ### 从源码构建
 
@@ -181,7 +213,7 @@ run/unlock.bat           双击入口，调 unlock.ps1
 run/unlock.ps1           启动器本体：找 VBox/镜像、等设备、跑、清理
 run/unlock.py            VirtualBox 驱动（需要 Python，适合脚本化）
 run/send.sh              Linux 宿主机原生路径，不用虚拟机
-flash/                   解锁之后刷固件：谷歌页面的本地存档 + 中文化 + 选固件
+flash/                   刷固件：谷歌页面的本地存档 + 中文化 + 选固件 + 环境检查
 docs/                    设计说明、Windows HID 那堵墙、排错、两张按键图
 ```
 
@@ -195,6 +227,8 @@ docs/                    设计说明、Windows HID 那堵墙、排错、两张�
 | 卡在启动、日志一行都没有 | VirtualBox 没抢到设备：别经过 USB Hub，关掉其他会抓 USB 的软件。 |
 | `written to hidraw0` 但还是 `SP Blank` | 载荷进去了但熔丝没烧断。重新进 SDP 再跑一次；对照哈希确认 `payload.bin` 没被改。 |
 | 虚拟机起不来 | VirtualBox 版本太老或没开嵌套虚拟化。先跑 `/dry`，日志在 `%TEMP%\stadia-unlock.log`。 |
+| 网页点「开始解锁」说没装 VirtualBox | 装 7.x 后点「我装好了，重新检查」。本机不能是虚拟机、云主机或远程桌面，VirtualBox 在那里拿不到 USB。 |
+| 网页里点「继续」不动 | 第一步就要选固件：底部下拉默认是「— 选择固件 —」，没选会拦下并提示。 |
 
 更细的：[docs/troubleshooting.md](docs/troubleshooting.md)。
 
@@ -214,8 +248,9 @@ GPL-3.0-or-later。见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)——载荷是 GP
 
 ## English
 
-A 24 MB Linux virtual machine that unlocks the **Google Stadia Controller**'s
-secure boot (NXP HAB) from Windows.
+Unlock the **Google Stadia Controller**'s secure boot (NXP HAB) from Windows, then
+flash firmware into it — a 24 MB virtual machine gets you past the wall, and a local
+web page does the rest.
 
 ### Why this project exists
 
@@ -249,6 +284,21 @@ one dialog they should read. (See [payload/README.md](payload/README.md).)
 The VM powers itself off and leaves nothing behind. It is not a convenience
 wrapper — on Windows it is the only workable form of this technique.
 
+### Two jobs now
+
+This repository started as an unlock: blow the fuse so the controller accepts
+unsigned firmware. Flashing moved in later — once the fuse is gone you have to
+write *something*, and Google's flasher page is long gone.
+
+| | What it does | How | Needs |
+|---|---|---|---|
+| **Unlock HAB** | blows the fuse, once per controller | `unlock.bat`, or the button on the web page | VirtualBox 7.x + `unlock.iso` |
+| **Flash firmware** | writes any image, as often as you like | `python flash/serve.py`, five stages in the browser | Chrome / Edge (WebHID) |
+
+On the page they are one path: **Connect → Unlock → Unlock HAB → Flash → Done**.
+If the controller is already `FR` (unlocked), the HAB stage reads the name and lets
+you straight through.
+
 ### Before anything else: this is irreversible
 
 It burns an eFuse. `FIELD_RETURN` puts the MCU into a "field return" state:
@@ -264,6 +314,9 @@ firmware. See [LICENSE](LICENSE).
    it into an **empty folder**. The image is inside — no build, no Python.
 3. Double-click `unlock.bat`.
 4. Put the controller into SDP mode (two steps below), then follow the screen.
+
+> To go on and flash firmware, run `python flash/serve.py` (standard library only)
+> and open `http://127.0.0.1:8788` — see *Flashing firmware* below.
 
 #### Step 1 · hold ⋯ and plug the cable in
 
@@ -349,26 +402,45 @@ The price is one VirtualBox install, needed exactly once per controller. After
 the fuse is blown, every later firmware write goes through WebHID as usual.
 Details: [docs/why-a-vm.md](docs/why-a-vm.md).
 
-### After the unlock: flashing firmware
+### Flashing firmware (web page)
 
 With the fuse blown, writing firmware is a plain WebHID job — no VM involved. This
-repository ships Google's own flasher page, archived, plus a Chinese localisation:
+repository ships Google's own flasher page, archived and localised:
 
 ```sh
 python flash/serve.py        # http://127.0.0.1:8788
 ```
 
-The page is the real thing from `stadia.google.com/controller/` (SDP → flashloader →
-erase → write → reset), fully localised, then cut down to operations only: the front page, the
-"what do you want to do" screen, the terms dialog, the footer, the FAQ and the legal text are gone,
-and the stepper is our own five stages: "Connect → Unlock → Unlock HAB → Flash → Done". The first
-two stages are still Google's illustrated instructions: plug in and verify, then unplug, hold ⋯ and
-plug in, press the four keys to enter DAP. Pressing **Continue** there is what opens the HAB stage —
-the page reads the controller's name out of Chrome: `SP` means the fuse is intact and it starts the
-VM right there, `FR` means it is already unlocked and skips ahead to flashing. Burning sits behind a
-one-way dialog and a list of what it costs, with the VM's log streaming back. A bar at the bottom
-picks the image from `flash/firmware/` (not committed) or from anywhere on disk.
-Details: [flash/README.md](flash/README.md).
+Standard library only, no dependencies; the browser must be **Chrome or Edge**
+(WebHID). The page is cut down to operations: the front page, the "what do you want
+to do" screen, the terms dialog, the footer, the FAQ and the legal text are gone, so
+it opens on step one. The stepper is our own five stages:
+**Connect → Unlock → Unlock HAB → Flash → Done**.
+
+- **Connect / Unlock** are still Google's illustrated instructions: plug in and
+  verify, then unplug, hold **⋯** while plugging in, press **⋯, Assistant, A, Y**.
+- **Unlock HAB** opens when you press *Continue* there. The page reads the
+  controller's name out of Chrome: `SP` means the fuse is intact and it starts the VM
+  right there; `FR` means it is already unlocked and you go straight on. Burning sits
+  behind a one-way dialog and a list of what it costs, with the VM's log streaming
+  back. If VirtualBox is missing you get a dialog with the download link and a
+  re-check button first; a missing `unlock.iso` is reported the same way.
+- **Flash** writes exactly the image picked in the dropdown at the bottom.
+
+Picking the image:
+
+- the list starts on **“— choose firmware —”**, nothing pre-selected; pressing
+  Continue on step one without a choice keeps you there, flashes the dropdown and
+  says so;
+- every `.bin` in `flash/firmware/` is listed automatically (drop one in and it shows
+  up within three seconds, no restart), and **＋ choose a local image…** takes one
+  from anywhere on disk without copying it first;
+- the chosen file replaces whatever the page was going to download; the flow —
+  SDP → flashloader → erase → write → reset — is still the page's own.
+
+So stock Wi-Fi, Bluetooth mode, and **images you patched yourself** (say, a build
+that points the controller at a server on your LAN) all go through the same path.
+Details and the localisation setup: [flash/README.md](flash/README.md).
 
 ### Build from source
 
@@ -412,7 +484,7 @@ run/unlock.bat           double-click entry point, calls unlock.ps1
 run/unlock.ps1           the launcher: finds VBox/image, waits, runs, cleans up
 run/unlock.py            VirtualBox driver (needs Python; good for scripting)
 run/send.sh              native Linux host path, no VM involved
-flash/                   post-unlock flasher: archived Google page, Chinese localisation
+flash/                   flasher: archived Google page, Chinese localisation, image picker, env check
 docs/                    design notes, the Windows HID wall, troubleshooting, key diagrams
 ```
 
@@ -426,6 +498,8 @@ docs/                    design notes, the Windows HID wall, troubleshooting, ke
 | stuck at "booting", no log lines | VirtualBox never got the device — another USB grabber, or a hub in between. |
 | `written to hidraw0` but still `SP Blank` | Payload accepted, fuse did not blow. Re-enter SDP mode and run again; check `payload.bin` against the hash. |
 | VM will not start | VirtualBox too old, or nested virtualization off. Try `/dry`; the log is `%TEMP%\stadia-unlock.log`. |
+| *Unlock now* says VirtualBox is missing | Install 7.x and press *I've installed it — check again*. The machine must not be a VM, a cloud host or a remote desktop; VirtualBox cannot take the USB device there. |
+| *Continue* does nothing on the page | The image has to be picked on step one: the dropdown starts on “— choose firmware —” and the page holds you there until you choose. |
 
 More: [docs/troubleshooting.md](docs/troubleshooting.md).
 
