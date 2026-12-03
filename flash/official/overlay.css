@@ -62,41 +62,6 @@
   width: 104px;
 }
 
-.fwbar-btn {
-  height: 36px;
-  padding: 0 18px;
-  border-radius: 18px;
-  border: 1px solid #5f6368;
-  background: transparent;
-  color: #e8eaed;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.12s, border-color 0.12s, opacity 0.12s;
-}
-
-.fwbar-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.fwbar-btn.primary {
-  background: #1a73e8;
-  border-color: #1a73e8;
-  color: #fff;
-}
-
-.fwbar-btn.primary:hover:not(:disabled) {
-  background: #2b7de9;
-  border-color: #2b7de9;
-}
-
-.fwbar-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
 .fwbar-gap {
   flex: 1 1 12px;
 }
@@ -121,9 +86,6 @@
     flex-basis: 100%;
     max-width: none;
   }
-  .fwbar-btn {
-    flex: 1 1 auto;
-  }
 }
 
 /* ---------------------------------------------------------------- 中文排版 */
@@ -139,11 +101,6 @@
 .TimeChipIcon,
 .FaqChevron {
   display: none !important;
-}
-
-/* 收成两种语言之后页脚不再需要那么大空间 */
-.FooterLanguage .LanguageSelect {
-  min-width: 120px;
 }
 
 /* ------------------------------------------------ 只留操作：砍掉营销与法务 */
@@ -163,104 +120,288 @@
   justify-content: flex-end;
 }
 
-/* 面板在 DOM 里是最后一个子节点（不能插在中间，见 overlay.js），
-   靠 order 把它摆到插图和底部按钮之间。 */
-.MainContentContainer > .fwunlock {
-  order: 1;
+/* 存档里只有 en-US 那几张 Chrome 对话框插图，中文页请求的 zh-CN 版本不存在，
+   所以这两步的大图是破的。图不要了，下面的提示条留着。 */
+body[data-fw-step="0"] .PanelContent img,
+body[data-fw-step="2"] .PanelContent img {
+  display: none !important;
 }
 
-.MainContentContainer > .PanelBottomBarContainer {
-  order: 2;
+/* ------------------------------------------------------------ 五步进度条 */
+
+/* 页面自己那条只有四步（验证/解锁/下载/安装）。留着它占位置，但看不见；
+   我们在同一位置画一条五步的，多出「解锁 HAB」。 */
+.Stepper {
+  visibility: hidden !important;
 }
 
-/* ------------------------------------------------------------ 解锁 HAB */
+.fwsteps {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9001;
+  display: flex;
+  align-items: flex-start;
+  width: min(560px, calc(100vw - 48px));
+  font-family: "Google Sans Text", "Google Sans", system-ui, -apple-system, "Segoe UI",
+    "Microsoft YaHei", sans-serif;
+  pointer-events: none;
+}
 
-.fwunlock {
-  grid-column: 1 / -1;
+.fwstep {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 相邻两点之间的连线 */
+.fwstep + .fwstep::before {
+  content: "";
+  position: absolute;
+  top: 30px;
+  left: -50%;
   width: 100%;
-  max-width: 680px;
-  margin: 4px auto 28px;
-  padding: 22px 24px 18px;
+  height: 2px;
+  background: #5f6368;
+}
+
+.fwstep.done + .fwstep::before,
+.fwstep.active + .fwstep::before {
+  background: #ff6a3d;
+}
+
+.fwstep-label {
+  font-size: 12px;
+  line-height: 16px;
+  color: #9aa0a6;
+  white-space: nowrap;
+}
+
+.fwstep.active .fwstep-label {
+  color: #ff8a63;
+}
+
+.fwstep.done .fwstep-label {
+  color: #e8eaed;
+}
+
+.fwstep-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #5f6368;
+  background: transparent;
   box-sizing: border-box;
-  border: 1px solid rgba(242, 139, 130, 0.34);
-  border-radius: 20px;
-  background: rgba(242, 139, 130, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  line-height: 1;
+  color: #202124;
+}
+
+.fwstep.done .fwstep-dot {
+  border-color: #ff6a3d;
+  background: #ff6a3d;
+}
+
+.fwstep.done .fwstep-dot::after {
+  content: "✓";
+  color: #1a1b1e;
+  font-weight: 700;
+}
+
+.fwstep.active .fwstep-dot {
+  border-color: #ff6a3d;
+  background: #1a1b1e;
+  box-shadow: 0 0 0 4px rgba(255, 106, 61, 0.22);
+}
+
+.fwstep.active .fwstep-dot::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff6a3d;
+}
+
+/* 「解锁」那一步：页面自己的内容收起来，换成我们的状态卡 */
+body[data-fw-step="1"] .MainContentContainer .PanelContent {
+  display: none !important;
+}
+
+/* 卡片挂在自己的层里，不往页面的 DOM 里塞——它按下标写子节点，
+   塞进去会被它重渲染时抹掉，抹掉我们再补，两边就一直打架。 */
+.fwstage {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 186px;
+  bottom: 96px;
+  z-index: 9000;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 0 24px;
+  overflow: auto;
+  pointer-events: none;
+}
+
+.fwstage[hidden] {
+  display: none !important;
+}
+
+.fwstage .fwcard {
+  pointer-events: auto;
+}
+
+/* ------------------------------------------------------------ 手柄状态卡 */
+
+.fwcard {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 18px 20px 16px;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
   color: #e8eaed;
   font-family: "Google Sans Text", "Google Sans", system-ui, -apple-system, "Segoe UI",
     "Microsoft YaHei", sans-serif;
   text-align: left;
 }
 
-.fwunlock.ok {
-  border-color: rgba(129, 201, 149, 0.36);
-  background: rgba(129, 201, 149, 0.05);
+.fwcard.unlocked {
+  border-color: rgba(129, 201, 149, 0.42);
+  background: rgba(129, 201, 149, 0.06);
 }
 
-.fwunlock.bad {
+.fwcard.bad {
   border-color: rgba(242, 139, 130, 0.5);
 }
 
-.fwunlock-head {
+.fwcard-row {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
 }
 
-.fwunlock-tag {
+.fwcard-tag {
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #9aa0a6;
+  font-size: 12px;
+}
+
+.fwcard-name {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-size: 15px;
+  color: #e8eaed;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fwcard-mini {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 15px;
+  border: 1px solid #5f6368;
+  background: transparent;
+  color: #e8eaed;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.fwcard-mini:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.fwcard-verdict {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #bdc1c6;
+}
+
+.fwcard.unlocked .fwcard-verdict {
+  color: #81c995;
+}
+
+/* ---- 解锁区 ---- */
+
+.fwcard-unlock {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(242, 139, 130, 0.22);
+}
+
+.fwcard-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fwcard-warn {
   flex: 0 0 auto;
   padding: 2px 10px;
   border-radius: 999px;
   background: rgba(242, 139, 130, 0.16);
   color: #f28b82;
   font-size: 12px;
-  letter-spacing: 0.02em;
 }
 
-.fwunlock.ok .fwunlock-tag {
-  background: rgba(129, 201, 149, 0.16);
-  color: #81c995;
-}
-
-.fwunlock-title {
+.fwcard-title {
   margin: 0;
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 500;
   line-height: 1.4;
   color: #e8eaed;
 }
 
-.fwunlock-lead {
-  margin: 10px 0 0;
-  font-size: 14px;
+.fwcard-lead {
+  margin: 8px 0 0;
+  font-size: 13px;
   line-height: 1.7;
   color: #bdc1c6;
 }
 
-.fwunlock-list {
-  margin: 12px 0 0;
+.fwcard-list {
+  margin: 10px 0 0;
   padding-left: 18px;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.75;
   color: #9aa0a6;
 }
 
-.fwunlock-list li {
-  margin: 4px 0;
+.fwcard-list li {
+  margin: 3px 0;
 }
 
-.fwunlock-actions {
+.fwcard-actions {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
-.fwunlock-btn {
-  height: 38px;
-  padding: 0 20px;
-  border-radius: 19px;
+.fwcard-btn {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 18px;
   border: 1px solid #d93025;
   background: #d93025;
   color: #fff;
@@ -271,42 +412,36 @@
   transition: background 0.12s, opacity 0.12s;
 }
 
-.fwunlock-btn:hover:not(:disabled) {
+.fwcard-btn:hover:not(:disabled) {
   background: #e0453a;
   border-color: #e0453a;
 }
 
-.fwunlock-btn:disabled {
+.fwcard-btn:disabled {
   opacity: 0.45;
   cursor: default;
 }
 
-.fwunlock.ok .fwunlock-btn {
-  background: transparent;
-  border-color: #5f6368;
-  color: #e8eaed;
-}
-
-.fwunlock-status {
-  flex: 1 1 240px;
-  font-size: 13px;
+.fwcard-status {
+  flex: 1 1 220px;
+  font-size: 12.5px;
   line-height: 1.6;
   color: #9aa0a6;
 }
 
-.fwunlock.ok .fwunlock-status {
+.fwcard.ok .fwcard-status {
   color: #81c995;
 }
 
-.fwunlock.bad .fwunlock-status {
+.fwcard.bad .fwcard-status {
   color: #f28b82;
 }
 
-.fwunlock-log {
+.fwcard-log {
   display: none;
-  margin: 14px 0 0;
+  margin: 12px 0 0;
   padding: 10px 12px;
-  max-height: 210px;
+  max-height: 190px;
   overflow: auto;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -396,12 +531,11 @@
 }
 
 @media (max-width: 720px) {
-  .fwunlock {
-    padding: 18px 16px 14px;
-    border-radius: 16px;
+  .fwcard {
+    padding: 16px 14px 14px;
+    border-radius: 14px;
   }
-  .fwunlock-title {
-    font-size: 17px;
+  .fwcard-title {
+    font-size: 16px;
   }
 }
-

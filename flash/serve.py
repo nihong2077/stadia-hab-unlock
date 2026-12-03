@@ -21,6 +21,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import threading
 import webbrowser
@@ -218,6 +219,15 @@ class Handler(SimpleHTTPRequestHandler):
         if route.startswith("/api/firmware/"):
             self._serve_firmware(unquote(route[len("/api/firmware/"):]))
             return
+
+        # 页面按 <html lang> 拼图名（Chrome_dialog_Verify_zh-CN.svg），存档里只有
+        # en-US 那几张，中文页就全变成破图。缺哪张就拿英文那张顶上。
+        if route.startswith("/assets/") and route.endswith(".svg"):
+            target = (ROOT / unquote(route.lstrip("/"))).resolve()
+            if ROOT.resolve() in target.parents and not target.is_file():
+                alt = re.sub(r"_[A-Za-z]{2}(?:-[A-Za-z0-9]+)?\.svg$", "_en-US.svg", route)
+                if alt != route:
+                    self.path = alt
 
         super().do_GET()
 

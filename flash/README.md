@@ -10,7 +10,7 @@
 
 界面是**谷歌当年那个刷写页面**（`stadia.google.com/controller/`）的本地存档，补了一套中文，
 然后削到只剩操作：首页、中间那张「你想对 Stadia 手柄做什么」、条款弹窗、页脚、常见问题、
-法务声明全部去掉，打开就是第一步。步骤条也换成了我们真正在做的事：**连接 → 解锁 → 刷写 → 完成**。
+法务声明全部去掉，打开就是第一步。步骤条也换成我们自己的五步：**连接 → 解锁 → 解锁 HAB → 刷写 → 完成**。
 
 ### 跑起来
 
@@ -24,20 +24,27 @@ python flash/serve.py
 服务同时负责调起解锁脚本，所以它得能看见 `run/unlock.ps1`（仓库布局里就在上一层）。
 找不到时启动那行会打印 `[!] run/unlock.ps1 not found`，页面上的解锁按钮会直接报错。
 
-### 第一步：解锁 HAB
+### 第二步：解锁 HAB（先看手柄是什么状态）
 
-「先把 Stadia 手柄插到电脑上」这一屏下面挂着一块红色面板，就是解锁。流程是：
+走到「解锁」这一步，页面会从 Chrome 里读手柄（WebHID，`1FC9:0135`），把结果写在状态卡上：
 
-1. 拔线 → 按住 **⋯** 插上 → 依次按 **⋯、Assistant、A、Y**，让手柄进 SDP（`1FC9:0135`）；
-2. 点「开始解锁」，确认那个不可逆的弹窗；
-3. 服务起一个 `powershell` 跑 `run/unlock.ps1`，脚本自己等设备、建虚拟机、写载荷、烧熔丝，
-   串口输出实时回到页面上的日志框；
-4. 看到「解锁完成」后拔线重插、**重新进一次 SDP**，再按页面上的「继续」刷固件。
+| 读到的名字 | 含义 | 卡片做什么 |
+|---|---|---|
+| `SP …` | 熔丝还在，没解锁 | 展开解锁区（警告 + 告诫 + 按钮 + 日志） |
+| `FR …` | 已经解锁过 | 只留一行绿的「已解锁」，1.5 秒后自动进下一步 |
+| 读不到 | 没插、不在 SDP、或没给过权限 | 提示先按三步进 SDP，再点「读取手柄状态」 |
 
-面板里写清了代价：熔丝烧断不可逆、要装 VirtualBox 7.x、本机不能是虚拟机/远程桌面、
-过程中别拔线别按键。退出码和页面上给的提示是对应的：
+没权限时点「读取手柄状态」会弹 Chrome 的设备列表，选那只手柄就行。卡片停在这一步时会
+每两秒自己再看一眼，插上手柄就会更新。
 
-| 退出码 | 含义 | 页面上的话 |
+解锁区点「开始解锁」先过一个不可逆的确认弹窗，然后服务起子进程跑 `run/unlock.ps1`：
+脚本自己等设备、建虚拟机、写载荷、烧熔丝，串口输出实时回到卡片上的日志框。看到「解锁完成」
+之后拔线重插、**重新进一次 SDP**，再按页面上的「继续」刷固件。
+
+卡片里写清了代价：熔丝烧断不可逆、要装 VirtualBox 7.x、本机不能是虚拟机/远程桌面、
+过程中别拔线别按键。退出码和卡片上给的提示是对应的：
+
+| 退出码 | 含义 | 卡片上的话 |
 |---|---|---|
 | 0 | 写完，或者本来就已解锁 | 解锁完成，去刷固件 |
 | 1 | 没等到设备 / 虚拟机没拿到 | 确认手柄在 SDP 模式后重来 |
@@ -97,10 +104,15 @@ python flash/make_zh.py
 
 有两处不完美，说明一下：
 
-- **Chrome 设备选择框那几张截图还是英文的**。它们是谷歌按语言生成的 SVG
-  （`Chrome_dialog_Verify_en-US.svg` 之类），没有中文版，我们只有英文的。
+- **Chrome 设备选择框那几张插图是英文的**。它们按语言分文件（`Chrome_dialog_Verify_en-US.svg`
+  之类），存档里没有中文版。中文页会按 `<html lang>` 去请求 `…_zh-CN.svg`，`serve.py`
+  遇到这种 404 就拿 `_en-US` 那张顶上。不过「连接」和「刷写」两步的插图本来就被我们收起来了，
+  实际看不到。
 - **图标字体（Google Symbols）离线加载不到**，所以带图标的按钮只显示文字，
   `overlay.css` 里把会退化成 "schedule" 这类原文的图标位藏掉了。
+
+另外「刷写」那一步的标题，谷歌原文是「下载蓝牙模式更新」，跟我们在做的事对不上，
+`overlay.js` 会把它改成「刷入固件」。
 
 ### 出问题了
 
@@ -119,7 +131,7 @@ the fuse and writes the image.
 The UI is **Google's own flasher page** (`stadia.google.com/controller/`), archived locally,
 localised to Chinese, then cut down to operations only: the front page, the "what do you want to
 do" screen, the terms dialog, the footer, the FAQ and the legal text are all gone. The stepper now
-reads **Connect → Unlock → Flash → Done**.
+reads **Connect → Unlock → Unlock HAB → Flash → Done**.
 
 ### Run it
 
@@ -134,22 +146,30 @@ The server also starts the unlock script, so it must be able to see `run/unlock.
 layout that is one level up). When it cannot, startup prints `[!] run/unlock.ps1 not found` and the
 unlock button reports the error.
 
-### Step one: unlock HAB
+### Step two: unlock HAB (read the state first)
 
-Under "plug your controller in" there is a red panel that does the unlock:
+On the "Unlock" step the page reads the controller out of Chrome (WebHID, `1FC9:0135`) and puts the
+answer on a status card:
 
-1. unplug, hold **⋯** while plugging in, then press **⋯, Assistant, A, Y** — the controller enters
-   SDP (`1FC9:0135`);
-2. press **Unlock now** and confirm the one-way warning;
-3. the server spawns `powershell` on `run/unlock.ps1`, which waits for the device, builds the
-   throwaway VM, writes the payload and burns the fuse — the serial log streams into the page;
-4. when it says unlocked, unplug, replug, **re-enter SDP**, then press **Continue** to flash.
+| Name read back | Meaning | What the card does |
+|---|---|---|
+| `SP …` | fuse intact, not unlocked | opens the unlock section (warning, caveats, button, log) |
+| `FR …` | already unlocked | one green line, then moves on by itself after 1.5 s |
+| nothing | unplugged, not in SDP, or never granted | tells you to enter SDP first, then press *Read controller state* |
 
-The panel spells out the cost: the fuse is permanent, VirtualBox 7.x is required, the machine must
+If permission has not been granted, that button opens Chrome's device list — pick the controller.
+While the step sits there it re-checks every two seconds, so plugging the controller in updates it.
+
+**Unlock now** goes through a one-way confirmation dialog, then the server spawns `run/unlock.ps1`:
+it waits for the device, builds the throwaway VM, writes the payload and burns the fuse, and the
+serial log streams into the card. When it says unlocked, unplug, replug, **re-enter SDP**, then
+press **Continue** to flash.
+
+The card spells out the cost: the fuse is permanent, VirtualBox 7.x is required, the machine must
 not be a VM or remote desktop, and nothing may be unplugged while it runs. Exit codes map to what
-the page tells you:
+the card tells you:
 
-| Code | Meaning | What the page says |
+| Code | Meaning | What the card says |
 |---|---|---|
 | 0 | written, or already unlocked | unlocked — go flash |
 | 1 | no device / the VM never got it | check SDP mode and retry |
@@ -207,10 +227,15 @@ that, so no agreement text ever reaches the page. The patch is applied to
 
 Two rough edges, stated plainly:
 
-- **The Chrome device-picker screenshots stay English.** They are per-locale SVGs
-  (`Chrome_dialog_Verify_en-US.svg` and friends); no Chinese version exists.
+- **The Chrome device-picker illustrations stay English.** They are per-locale SVGs
+  (`Chrome_dialog_Verify_en-US.svg` and friends) and the archive has no Chinese one. The Chinese
+  page asks for `…_zh-CN.svg` because of `<html lang>`, so `serve.py` falls back to the `_en-US`
+  file on that 404. Both steps that used them are hidden anyway.
 - **The Google Symbols icon font does not load offline**, so icon-only buttons show plain text;
   `overlay.css` hides the spots that would otherwise read "schedule" and the like.
+
+The "Flash" step's heading is Google's "Download Bluetooth mode update", which does not describe
+what we are doing; `overlay.js` rewrites it to "Flash firmware".
 
 ### When it goes wrong
 

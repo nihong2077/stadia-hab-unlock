@@ -1,24 +1,26 @@
 /**
- * 把谷歌那个刷写页削成"只剩操作"，并在第一步挂上 HAB 解锁。
+ * 把谷歌那个刷写页削成"只剩操作"，并在「解锁」这一步接管界面。
  *
- * 页面的骨架还是谷歌的（步骤条 + 说明 + 手柄图 + 底部按钮），流程也还是它自己的：
- * 连上手柄 → 选固件 → 写入 → 复位。这里做四件事：
+ * 页面的骨架还是谷歌的（步骤条 + 说明 + 图 + 底部按钮），流程也还是它自己的：
+ * 验证 → 解锁 → 下载 → 安装。这里做四件事：
  *
- *   1. 砍掉首页、选择页、条款弹窗、页脚、FAQ、法务声明，打开就是第一步；
- *   2. 把步骤条改成我们实际在做的事（连接 / 解锁 / 刷写 / 完成）；
- *   3. 在第一步插一块「解锁 HAB」面板：警告、告诫、调起虚拟机、实时日志；
+ *   1. 砍掉首页、选择页、条款弹窗、页脚、FAQ、法务，打开就是第一步；
+ *   2. 步骤条改成我们实际在做的事：连接 / 解锁 / 刷写 / 完成；
+ *   3. 「解锁」那一步把页面那张插图换成手柄状态卡：从 WebHID 读设备名，
+ *      SP 开头 = 没解锁（调虚拟机烧熔丝），FR 开头 = 解锁过（直接去刷写）；
  *   4. 底部一条选固件的工具条，选中的镜像会替换页面本来要下载的文件。
  *
- * 不去改它的状态机——它一换屏，我们的东西自己回来。
+ * 只改自己的节点，不往页面的子节点序列里插东西——它是按下标写 DOM 的，
+ * 插一个兄弟节点会让它的底部按钮栏写进我们的盒子里。
  */
 (function () {
   "use strict";
 
   var ZH = (document.documentElement.lang || "").toLowerCase().indexOf("zh") === 0;
+  var HID_FILTER = { vendorId: 0x1fc9, productId: 0x0135 };
 
   var S = {
     fw: ZH ? "固件" : "Firmware",
-    lang: ZH ? "语言" : "Language",
     empty: ZH ? "firmware 目录里没有 .bin，放一个进去或选本地文件" : "no .bin in firmware/ — drop one in, or pick a local file",
     loading: ZH ? "正在读取固件列表…" : "loading firmware…",
     pick: ZH ? "— 选择固件 —" : "— choose firmware —",
@@ -31,11 +33,25 @@
     badFile: ZH ? "这个文件读不出来，换一个试试" : "could not read that file — try another",
     barHint: ZH ? "选好固件，再按页面上的「继续」开始写入" : "pick an image, then press Continue on the page",
 
+    // 状态卡
+    stTag: ZH ? "状态" : "status",
+    stUnknown: ZH ? "还没读到" : "not read yet",
+    stReading: ZH ? "正在读取…" : "reading…",
+    stNone: ZH
+      ? "Chrome 里没有这只手柄。确认线插好了、手柄在 SDP 模式（按住 ⋯ 插上，再按 ⋯、Assistant、A、Y），然后点「读取手柄状态」。"
+      : "Chrome has no such device. Check the cable, put the controller in SDP mode (hold ⋯ while plugging in, then press ⋯, Assistant, A, Y), then press Read controller state.",
+    stRead: ZH ? "读取手柄状态" : "Read controller state",
+    stSp: ZH ? "没解锁（SP）—— 熔丝还没烧，得先解锁才能写非官方固件。" : "Not unlocked (SP) — the fuse is intact; unlock before writing unofficial firmware.",
+    stFr: ZH ? "已解锁（FR）—— 不用再烧一次，直接进刷写。" : "Unlocked (FR) — nothing to burn, go straight to flashing.",
+    stOther: ZH ? "认不出这个名字，先当没解锁处理。" : "Unrecognised name — treating it as not unlocked.",
+    stJump: ZH ? "已解锁，正在进入刷写…" : "unlocked — moving on to flashing…",
+
+    // 解锁
     uTag: ZH ? "不可逆" : "one-way",
     uTitle: ZH ? "解锁 HAB（烧断熔丝）" : "Unlock HAB (blow the fuse)",
     uLead: ZH
-      ? "要写非官方固件，先得把手柄的 HAB 熔丝烧断。这一步真的会改变硬件状态，做完没有回头路。"
-      : "Writing unofficial firmware means blowing the controller's HAB fuse first. This really does change the hardware, and there is no way back.",
+      ? "这一步真的会改变硬件状态，做完没有回头路。"
+      : "This really does change the hardware, and there is no way back.",
     uPoints: ZH
       ? [
           "熔丝烧断后无法恢复：手柄不再校验 Google 签名，任何固件都能写进去，也没法变回出厂状态。",
@@ -91,7 +107,7 @@
 
   var files = [];
   var current = null;
-  var sel, hint, bar, spacer, fileInput;
+  var sel, hint, bar, spacer, fileInput, stage;
 
   // 页面取固件走 ./data/<name>；把它换成用户选中的文件。loader 不能动。
   function rewrite(url) {
@@ -154,7 +170,6 @@
       local: true,
       url: URL.createObjectURL(file),
     };
-    // 同名就替换掉原来那条，免得 select 的 value 撞车
     var replaced = false;
     for (var i = 0; i < files.length; i++) {
       if (files[i].name === entry.name) { files[i] = entry; replaced = true; break; }
@@ -191,7 +206,6 @@
     for (var j = 0; j < files.length; j++) if (files[j].name === want) pick = want;
     if (!pick) for (var k = 0; k < files.length; k++) if (files[k].name === saved) pick = saved;
 
-    // 默认值别落在 DVT 的 dev 固件上：先找量产的 pvt/prod，再退到原厂。
     if (!pick) {
       var rank = function (f) {
         var n = f.name.toLowerCase();
@@ -234,7 +248,6 @@
       if (!initial && sig === signature) return;
       signature = sig;
 
-      // 本地临时文件要留着，不能被轮询冲掉；和目录重名的以目录为准
       var taken = {};
       for (var i = 0; i < list.length; i++) taken[list[i].name] = 1;
       var locals = files.filter(function (f) { return f.local && !taken[f.name]; });
@@ -248,17 +261,100 @@
     xhr.send();
   }
 
-  /* ========================================================== 解锁 HAB */
+  /* ============================================================ 手柄状态 */
 
   var U = {
+    step: -1,
+    card: null,
+    probe: "idle",     // idle | reading | none | sp | fr | other
+    name: "",
     state: "idle",     // idle | running | done | failed
     code: null,
     error: null,
     lines: [],
     total: 0,
     timer: null,
-    panel: null,
+    poll: null,
+    jumped: false,
   };
+
+  function currentStep() {
+    var steps = document.querySelectorAll(".Step");
+    for (var i = 0; i < steps.length; i++) {
+      if (steps[i].classList.contains("active")) return i;
+    }
+    return -1;
+  }
+
+  function controllerIn(list) {
+    for (var i = 0; i < (list || []).length; i++) {
+      var d = list[i];
+      if (d.vendorId === HID_FILTER.vendorId && d.productId === HID_FILTER.productId) return d;
+    }
+    return null;
+  }
+
+  function applyDevice(dev) {
+    if (!dev) {
+      U.probe = "none";
+      U.name = "";
+      renderCard();
+      return;
+    }
+    U.name = dev.productName || "";
+    var n = U.name.toUpperCase();
+    if (n.indexOf("FR") === 0) U.probe = "fr";
+    else if (n.indexOf("SP") === 0) U.probe = "sp";
+    else U.probe = "other";
+    renderCard();
+
+    if (U.probe === "fr" && !U.jumped) {
+      U.jumped = true;
+      setTimeout(advance, 1500);
+    }
+  }
+
+  function probeDevice() {
+    if (!navigator.hid || !navigator.hid.getDevices) {
+      U.probe = "none";
+      renderCard();
+      return;
+    }
+    U.probe = "reading";
+    renderCard();
+    navigator.hid.getDevices().then(function (list) {
+      applyDevice(controllerIn(list));
+    }, function () {
+      U.probe = "none";
+      renderCard();
+    });
+  }
+
+  function requestDevice() {
+    if (!navigator.hid || !navigator.hid.requestDevice) {
+      U.probe = "none";
+      renderCard();
+      return;
+    }
+    U.probe = "reading";
+    renderCard();
+    navigator.hid.requestDevice({ filters: [HID_FILTER] }).then(function (list) {
+      applyDevice(controllerIn(list));
+    }, function () {
+      U.probe = "none";
+      renderCard();
+    });
+  }
+
+  /** 点页面底部那一排里最右边那个按钮（就是它的「继续」）。 */
+  function advance() {
+    var bar = document.querySelector(".PanelBottomButtonBar__InnerContainer");
+    if (!bar) return;
+    var btns = bar.querySelectorAll("button");
+    if (btns.length) btns[btns.length - 1].click();
+  }
+
+  /* ---------------------------------------------------------- 解锁流程 */
 
   function codeText(code) {
     if (code === 0) return S.uDone;
@@ -285,64 +381,84 @@
     return S.uFail;
   }
 
-  function buildPanel() {
+  function buildCard() {
     var el = document.createElement("div");
-    el.className = "fwunlock";
+    el.className = "fwcard";
 
-    var head = document.createElement("div");
-    head.className = "fwunlock-head";
-    head.innerHTML = '<span class="fwunlock-tag"></span><h2 class="fwunlock-title"></h2>';
-    head.querySelector(".fwunlock-tag").textContent = S.uTag;
-    head.querySelector(".fwunlock-title").textContent = S.uTitle;
+    var row = document.createElement("div");
+    row.className = "fwcard-row";
+    row.innerHTML =
+      '<span class="fwcard-tag"></span>' +
+      '<span class="fwcard-name"></span>' +
+      '<button type="button" class="fwcard-mini"></button>';
+    row.querySelector(".fwcard-tag").textContent = S.stTag;
+    row.querySelector(".fwcard-mini").textContent = S.stRead;
+    row.querySelector(".fwcard-mini").addEventListener("click", requestDevice);
 
-    var lead = document.createElement("p");
-    lead.className = "fwunlock-lead";
-    lead.textContent = S.uLead;
+    var verdict = document.createElement("p");
+    verdict.className = "fwcard-verdict";
 
-    var list = document.createElement("ul");
-    list.className = "fwunlock-list";
+    var box = document.createElement("div");
+    box.className = "fwcard-unlock";
+    box.innerHTML =
+      '<div class="fwcard-head"><span class="fwcard-warn"></span><h2 class="fwcard-title"></h2></div>' +
+      '<p class="fwcard-lead"></p>' +
+      '<ul class="fwcard-list"></ul>' +
+      '<div class="fwcard-actions">' +
+      '<button type="button" class="fwcard-btn"></button>' +
+      '<span class="fwcard-status"></span>' +
+      "</div>" +
+      '<pre class="fwcard-log"></pre>';
+    box.querySelector(".fwcard-warn").textContent = S.uTag;
+    box.querySelector(".fwcard-title").textContent = S.uTitle;
+    box.querySelector(".fwcard-lead").textContent = S.uLead;
+    var list = box.querySelector(".fwcard-list");
     for (var i = 0; i < S.uPoints.length; i++) {
       var li = document.createElement("li");
       li.textContent = S.uPoints[i];
       list.appendChild(li);
     }
-
-    var actions = document.createElement("div");
-    actions.className = "fwunlock-actions";
-    var go = document.createElement("button");
-    go.type = "button";
-    go.className = "fwunlock-btn";
-    go.textContent = S.uGo;
-    go.addEventListener("click", function () {
+    box.querySelector(".fwcard-btn").addEventListener("click", function () {
       if (U.state === "running") return;
       askConfirm(startUnlock);
     });
-    var status = document.createElement("span");
-    status.className = "fwunlock-status";
-    actions.appendChild(go);
-    actions.appendChild(status);
 
-    var log = document.createElement("pre");
-    log.className = "fwunlock-log";
+    el.appendChild(row);
+    el.appendChild(verdict);
+    el.appendChild(box);
 
-    el.appendChild(head);
-    el.appendChild(lead);
-    el.appendChild(list);
-    el.appendChild(actions);
-    el.appendChild(log);
-
-    U.panel = el;
+    U.card = el;
     return el;
   }
 
-  function renderUnlock() {
-    var el = U.panel;
+  function renderCard() {
+    var el = U.card;
     if (!el || !document.body.contains(el)) return;
-    var go = el.querySelector(".fwunlock-btn");
-    var status = el.querySelector(".fwunlock-status");
-    var log = el.querySelector(".fwunlock-log");
+    var nameEl = el.querySelector(".fwcard-name");
+    var mini = el.querySelector(".fwcard-mini");
+    var verdict = el.querySelector(".fwcard-verdict");
+    var box = el.querySelector(".fwcard-unlock");
+    var go = el.querySelector(".fwcard-btn");
+    var status = el.querySelector(".fwcard-status");
+    var log = el.querySelector(".fwcard-log");
 
-    el.className = "fwunlock " + (U.state === "done" ? "ok" : U.state === "failed" ? "bad" : "");
+    el.className =
+      "fwcard" +
+      (U.probe === "fr" ? " unlocked" : "") +
+      (U.state === "done" ? " ok" : U.state === "failed" ? " bad" : "");
+
+    nameEl.textContent = U.name || (U.probe === "reading" ? S.stReading : S.stUnknown);
+    mini.style.display = U.probe === "fr" ? "none" : "";
+
+    if (U.probe === "fr") verdict.textContent = U.jumped ? S.stJump : S.stFr;
+    else if (U.probe === "sp") verdict.textContent = S.stSp;
+    else if (U.probe === "other") verdict.textContent = S.stOther;
+    else if (U.probe === "none") verdict.textContent = S.stNone;
+    else verdict.textContent = "";
+
+    // 解锁区只在「没解锁」的时候露出来
+    var showUnlock = U.probe === "sp" || U.probe === "other" || U.state !== "idle";
+    box.style.display = showUnlock ? "" : "none";
 
     if (U.state === "running") {
       go.disabled = true;
@@ -368,22 +484,7 @@
       log.scrollTop = log.scrollHeight;
     }
     log.style.display = U.state === "idle" ? "none" : "block";
-  }
-
-  function ensureUnlockPanel() {
-    var verify = document.querySelector('[jsaction*="verifyController"]');
-    if (!verify) return;
-    var grid = verify.closest(".MainContentContainer");
-    if (!grid) return;
-
-    // 只能挂在最后一个：页面是按下标写自己的子节点的，插在中间会把它的
-    // 底部按钮栏挤到我们身上（内容被覆盖成空盒子）。位置交给 CSS 的 order。
-    var broken = U.panel && (grid.contains(U.panel) ? U.panel.childElementCount === 0 : true);
-    if (!U.panel || broken || !grid.contains(U.panel)) {
-      if (U.panel && U.panel.parentNode) U.panel.parentNode.removeChild(U.panel);
-      grid.appendChild(buildPanel());
-    }
-    renderUnlock();
+    renderSteps();
   }
 
   function pollUnlock() {
@@ -405,7 +506,7 @@
           U.error = d.error;
           U.state = d.code === 0 ? "done" : "failed";
         }
-        renderUnlock();
+        renderCard();
       };
       xhr.send();
     }, 700);
@@ -417,7 +518,7 @@
     U.error = null;
     U.lines = [];
     U.total = 0;
-    renderUnlock();
+    renderCard();
 
     var xhr = new XMLHttpRequest();
     xhr.open("POST", "api/unlock");
@@ -431,7 +532,7 @@
           d.error === "run/unlock.ps1 not found" ? S.uNoScript
           : d.error === "already running" ? S.uBusy
           : (d.error || S.uFail);
-        renderUnlock();
+        renderCard();
         return;
       }
       pollUnlock();
@@ -439,12 +540,11 @@
     xhr.onerror = function () {
       U.state = "failed";
       U.error = S.uFail;
-      renderUnlock();
+      renderCard();
     };
     xhr.send("{}");
   }
 
-  /** 自己的确认框，样式跟着页面走，不用谷歌那个带条款的。 */
   function askConfirm(onOk) {
     var m = document.createElement("div");
     m.className = "fwmodal";
@@ -489,7 +589,6 @@
     return visible(cta) ? cta.querySelector('[jsaction*="selectBruce"]') || cta : null;
   }
 
-  // 选择页 = 同时有「切蓝牙」和「检查模式」两张卡
   function choiceCard() {
     var probe = document.querySelector('[jsaction*="checkMode"]');
     if (!visible(probe)) return null;
@@ -500,8 +599,11 @@
     return null;
   }
 
-  // 页面偶尔会回到首页（比如它自己的返回），一直盯着，见到就点进去
+  // 只在刚打开的头十几秒盯着首页/选择页，之后不再插手，免得和页面抢
+  var flowUntil = Date.now() + 15000;
+
   function keepInFlow() {
+    if (Date.now() > flowUntil) return;
     var target = heroCta() || choiceCard();
     if (!target) return;
     var now = Date.now();
@@ -510,14 +612,105 @@
     target.click();
   }
 
-  /** 步骤条换成我们真正在做的事。 */
-  function relabelSteps() {
-    var labels = ZH ? ["连接", "解锁", "刷写", "完成"] : ["Connect", "Unlock", "Flash", "Done"];
-    var nodes = document.querySelectorAll(".StepLabel");
-    if (nodes.length !== labels.length) return;
-    for (var i = 0; i < nodes.length; i++) {
-      if (nodes[i].textContent !== labels[i]) nodes[i].textContent = labels[i];
+  /** 步骤条：我们自己画一条五步的（页面那条只有四步，藏起来留位置）。 */
+  var stepsEl;
+
+  function ensureSteps() {
+    if (!stepsEl) {
+      var labels = ZH
+        ? ["连接", "解锁", "解锁 HAB", "刷写", "完成"]
+        : ["Connect", "Unlock", "Unlock HAB", "Flash", "Done"];
+      stepsEl = document.createElement("div");
+      stepsEl.className = "fwsteps";
+      for (var i = 0; i < labels.length; i++) {
+        var d = document.createElement("div");
+        d.className = "fwstep";
+        d.innerHTML = '<span class="fwstep-label"></span><span class="fwstep-dot"></span>';
+        d.querySelector(".fwstep-label").textContent = labels[i];
+        stepsEl.appendChild(d);
+      }
     }
+    if (!document.body.contains(stepsEl)) document.body.appendChild(stepsEl);
+  }
+
+  function renderSteps() {
+    if (!stepsEl) return;
+    var s = [0, 0, 0, 0, 0]; // 0 待办 / 1 已完成 / 2 当前
+    var step = U.step;
+    if (step === 0) {
+      s[0] = 2;
+    } else if (step === 1) {
+      s[0] = 1;
+      if (U.probe === "fr" || U.state === "done") {
+        s[1] = 1;
+        s[2] = 1;
+      } else if (U.probe === "sp" || U.probe === "other" || U.state !== "idle") {
+        s[1] = 1;
+        s[2] = 2;
+      } else {
+        s[1] = 2;
+      }
+    } else if (step === 2) {
+      s[0] = s[1] = s[2] = 1;
+      s[3] = 2;
+    } else if (step === 3) {
+      s[0] = s[1] = s[2] = s[3] = 1;
+      s[4] = 2;
+    } else {
+      return;
+    }
+    var nodes = stepsEl.children;
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].className =
+        "fwstep" + (s[i] === 1 ? " done" : s[i] === 2 ? " active" : "");
+    }
+  }
+
+  /** 「下载蓝牙模式更新」这个标题对不上我们在做的事。 */
+  function renameHeading() {
+    var h1 = document.querySelector("main h1");
+    if (!h1) return;
+    var t = h1.textContent.trim();
+    var old = ZH ? "下载蓝牙模式更新" : "Download Bluetooth mode update";
+    if (t === old) h1.textContent = ZH ? "刷入固件" : "Flash firmware";
+  }
+
+  /** 按步骤挂卡片：只有「解锁」那一步接管界面。 */
+  function syncStep() {
+    var step = currentStep();
+    if (step !== U.step) {
+      U.step = step;
+      if (step === 1) U.jumped = false;
+    }
+    document.body.dataset.fwStep = step >= 0 ? String(step) : "";
+
+    if (!stage) return;
+    if (step !== 1) {
+      stage.hidden = true;
+      return;
+    }
+
+    stage.hidden = false;
+    if (!U.card) stage.appendChild(buildCard());
+    else if (U.card.parentNode !== stage) stage.appendChild(U.card);
+    renderCard();
+    renderSteps();
+    probeDevice();
+    watchProbe();
+  }
+
+  /** 解锁这一步停着不动时，隔两秒看一眼有没有插上手柄。 */
+  function watchProbe() {
+    if (U.poll) return;
+    U.poll = setInterval(function () {
+      if (U.step !== 1) { clearInterval(U.poll); U.poll = null; return; }
+      if (U.probe !== "none") return;
+      if (!navigator.hid || !navigator.hid.getDevices) return;
+      navigator.hid.getDevices().then(function (list) {
+        var d = controllerIn(list);
+        if (d) applyDevice(d);
+      }, function () {});
+    }, 2000);
   }
 
   /* ============================================================== 界面 */
@@ -538,8 +731,6 @@
       '<div class="fwbar-hint" style="display:none"></div>';
     document.body.appendChild(bar);
 
-    // 给底部条让出位置：不动 body 的 padding（那会把顶部导航顶出视口），
-    // 只在文档末尾放一个等高的占位块。
     spacer = document.createElement("div");
     spacer.className = "fwbar-spacer";
     spacer.setAttribute("aria-hidden", "true");
@@ -581,11 +772,18 @@
     if (!document.body.contains(bar)) document.body.appendChild(bar);
     if (!document.body.contains(spacer)) document.body.appendChild(spacer);
     if (!document.body.contains(fileInput)) document.body.appendChild(fileInput);
-    relabelSteps();
-    ensureUnlockPanel();
+    if (!stage) {
+      stage = document.createElement("div");
+      stage.className = "fwstage";
+      stage.hidden = true;
+    }
+    if (!document.body.contains(stage)) document.body.appendChild(stage);
+    ensureSteps();
+    renameHeading();
+    syncStep();
+    renderSteps();
   }
 
-  // 监听整棵子树，自己的写入也会触发回调，所以合并成一次，避免自己踩自己
   var mounting = false;
 
   function scheduleMount() {
@@ -594,7 +792,27 @@
     setTimeout(function () {
       mounting = false;
       ensureMounted();
-    }, 30);
+    }, 120);
+  }
+
+  function boot() {
+    buildBar();
+    window.scrollTo(0, 0);
+    setTimeout(function () { window.scrollTo(0, 0); }, 400);
+    setHint(S.loading, false);
+    fetchList(true);
+    setInterval(function () { fetchList(false); }, 3000);
+
+    ensureMounted();
+    new MutationObserver(scheduleMount).observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+
+    keepInFlow();
+    setInterval(keepInFlow, 900);
+
+    adoptRunning();
   }
 
   // 刷新页面时如果上一次解锁还在跑，接着显示；已经跑完的旧结果不往新页面上搬
@@ -608,31 +826,10 @@
       U.state = "running";
       U.lines = d.lines || [];
       U.total = d.total || 0;
-      renderUnlock();
+      renderCard();
       pollUnlock();
     };
     xhr.send();
-  }
-
-  function boot() {
-    buildBar();
-    window.scrollTo(0, 0);
-    setTimeout(function () { window.scrollTo(0, 0); }, 400);
-    setHint(S.loading, false);
-    fetchList(true);
-    setInterval(function () { fetchList(false); }, 3000);
-
-    ensureMounted();
-    // 页面换屏是替换子树，不监听 subtree 就收不到
-    new MutationObserver(scheduleMount).observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-
-    keepInFlow();
-    setInterval(keepInFlow, 900);
-
-    adoptRunning();
   }
 
   if (document.readyState === "loading") {
