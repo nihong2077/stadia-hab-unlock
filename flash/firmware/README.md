@@ -15,8 +15,8 @@ flashloader only, never Google's firmware.
 | 用途 | 文件名特征 | 说明 |
 |---|---|---|
 | 刷回原厂（Wi-Fi 模式） | `ota.*.gotham-pvt-*.bin` | 官方 OTA，下拉框里选它就走同一条流程 |
-| 蓝牙模式 | `bruce_pvt_a_prod_signed.bin` | 官方蓝牙模式更新，PVT 机型用这个 |
-| 蓝牙模式（DVT 机型） | `bruce_dvt_a_stage_signed.bin` / `..._dev_signed.bin` | 只有 DVT 开发机才用 |
+| 蓝牙固件 | `bruce_pvt_a_prod_signed.bin` | 官方蓝牙固件，PVT 机型用这个 |
+| 蓝牙固件（DVT 机型） | `bruce_dvt_a_stage_signed.bin` / `..._dev_signed.bin` | 只有 DVT 开发机才用 |
 
 ### 从哪来
 
@@ -24,7 +24,7 @@ flashloader only, never Google's firmware.
   [stadia-controller-flasher](https://github.com/luigimannoni/stadia-controller-flasher)
   把文件名和哈希都整理下来了（`src/data/`）。本机的工作区里也有一份：
   `stadia-controller-flasher-0.x/src/data/`。
-- 蓝牙模式固件同样来自那份整理（Google 在 2023 年通过官方页面推送过）。
+- 蓝牙固件同样来自那份整理（Google 在 2023 年通过官方页面推送过）。
 
 仓库不提供下载链接，也不分发这些文件——它们是 Google 的二进制，不是本项目的产物。
 
@@ -48,8 +48,8 @@ bruce_pvt_a_prod_signed.bin                   1.0 MB
 | Purpose | Name pattern | Notes |
 |---|---|---|
 | Restore stock (Wi-Fi mode) | `ota.*.gotham-pvt-*.bin` | the official OTA; pick it in the dropdown to run the same flow |
-| Bluetooth mode | `bruce_pvt_a_prod_signed.bin` | official BLE update, for PVT units |
-| Bluetooth mode (DVT units) | `bruce_dvt_a_stage_signed.bin` / `..._dev_signed.bin` | DVT development hardware only |
+| Bluetooth firmware | `bruce_pvt_a_prod_signed.bin` | official BLE image, for PVT units |
+| Bluetooth firmware (DVT units) | `bruce_dvt_a_stage_signed.bin` / `..._dev_signed.bin` | DVT development hardware only |
 
 ### Where they come from
 
@@ -57,7 +57,7 @@ bruce_pvt_a_prod_signed.bin                   1.0 MB
   [stadia-controller-flasher](https://github.com/luigimannoni/stadia-controller-flasher)
   project catalogued the file names and hashes (`src/data/`); there is also a local copy in
   this workspace at `stadia-controller-flasher-0.x/src/data/`.
-- The Bluetooth-mode images come from the same catalogue (Google pushed them through the
+- The Bluetooth images come from the same catalogue (Google pushed them through the
   official page in 2023).
 
 This repository links to nothing and redistributes nothing: those binaries are Google's,

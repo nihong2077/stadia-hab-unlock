@@ -27,9 +27,10 @@
     local: ZH ? "＋ 选择本地固件…" : "＋ choose a local image…",
     localTag: ZH ? "本地" : "local",
     stock: ZH ? "原厂 Wi-Fi" : "stock Wi-Fi",
-    bt: ZH ? "蓝牙模式" : "Bluetooth mode",
+    bt: ZH ? "蓝牙固件" : "Bluetooth firmware",
     custom: ZH ? "自定义" : "custom",
-    customHint: ZH ? "自定义镜像：会走蓝牙模式那条流程，页面上的步骤文字仅供参考" : "custom image: runs the Bluetooth-mode flow; the page's wording is only a guide",
+    customHint: ZH ? "自定义镜像：照样走页面的刷写流程，只是写入的字节换成你选的这份" : "custom image: same flashing flow, the bytes written are the ones you picked",
+    needPick: ZH ? "先在下面选一个固件，再点「继续」" : "pick a firmware image below, then press Continue",
     badFile: ZH ? "这个文件读不出来，换一个试试" : "could not read that file — try another",
     barHint: ZH ? "选好固件，再按页面上的「继续」开始写入" : "pick an image, then press Continue on the page",
 
@@ -384,16 +385,28 @@
   }
 
   function guardNext(e) {
-    if (U.step !== 1 || U.habDone || !stage || !stage.hidden) return;
     var t = e.target;
     var bar = t && t.closest ? t.closest(".PanelBottomButtonBar__InnerContainer") : null;
     if (!bar) return;
     // 只有最右边那个（继续）算，别的按钮不管
     var btns = bar.querySelectorAll("button");
     if (!btns.length || t.closest("button") !== btns[btns.length - 1]) return;
-    e.stopImmediatePropagation();
-    e.preventDefault();
-    showStage();
+
+    // 「进 DAP」那一步点继续：先别放行，把 HAB 这一小步插进去
+    if (U.step === 1 && !U.habDone && stage && stage.hidden) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      showStage();
+      return;
+    }
+
+    // 刷写那一步：没选固件就不放行，否则页面会去下它自己那份
+    if (U.step === 2 && !current) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      setHint(S.needPick, true);
+      if (sel) sel.focus();
+    }
   }
 
   /* ---------------------------------------------------------- 解锁流程 */
@@ -807,6 +820,75 @@
     });
   }
 
+  /* ------------------------------------------------ 措辞：不再叫「蓝牙模式」 */
+
+  // 这个页面原本是「把蓝牙模式刷进手柄」，而我们现在刷的是任意固件，所以把文案统一掉。
+  // 直接改文本节点，不动混淆包，中英两版都覆盖；长串排在前面，最后那条兜底。
+  var WORDING = ZH
+    ? [
+        ["Stadia 蓝牙模式", "Stadia 固件刷写"],
+        ["正在下载蓝牙模式更新", "正在下载固件"],
+        ["正在安装蓝牙模式更新", "正在写入固件"],
+        ["手柄已进入蓝牙模式，可以配对其他蓝牙设备了。", "固件已经写完。"],
+        ["手柄上的蓝牙模式已是最新版本", "手柄上的固件已是最新版本"],
+        ["手柄上的蓝牙模式版本较旧", "手柄上的固件版本较旧"],
+        ["手柄的蓝牙模式已是最新版本", "手柄的固件已是最新版本"],
+        ["有新的蓝牙模式版本可用", "有新的固件可用"],
+        ["下载蓝牙模式更新", "下载固件"],
+        ["安装蓝牙模式", "写入固件"],
+        ["重装蓝牙模式", "重写固件"],
+        ["最新蓝牙模式已安装", "最新固件已写入"],
+        ["把手柄上的蓝牙模式更新到最新版本", "把手柄上的固件更新到最新版本"],
+        ["才能把手柄切换到蓝牙模式", "才能刷入固件"],
+        ["开始把手柄切换到蓝牙模式", "开始刷入固件"],
+        ["蓝牙模式", "固件刷写"],
+      ]
+    : [
+        ["Stadia Bluetooth mode", "Stadia firmware flashing"],
+        ["Downloading Bluetooth mode update", "Downloading firmware"],
+        ["Installing Bluetooth mode update", "Writing firmware"],
+        ["Bluetooth mode update", "firmware"],
+        ["Bluetooth® mode", "firmware flashing"],
+        ["Bluetooth mode", "firmware flashing"],
+      ];
+
+  function fixWording() {
+    if (!document.body) return;
+
+    // 标签页标题不在 body 里，单独抹一遍
+    if (document.title) {
+      var title = document.title;
+      for (var t = 0; t < WORDING.length; t++) {
+        if (title.indexOf(WORDING[t][0]) >= 0) title = title.split(WORDING[t][0]).join(WORDING[t][1]);
+      }
+      if (title !== document.title) document.title = title;
+    }
+
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (n) {
+        var p = n.parentNode;
+        if (!p || !n.nodeValue) return NodeFilter.FILTER_REJECT;
+        var tag = p.nodeName;
+        if (tag === "SCRIPT" || tag === "STYLE" || tag === "TEXTAREA") return NodeFilter.FILTER_REJECT;
+        // 工具条和弹层里是我们自己的新文案，不用再改
+        if (p.closest && p.closest(".fwbar, .fwstage")) return NodeFilter.FILTER_REJECT;
+        for (var i = 0; i < WORDING.length; i++) {
+          if (n.nodeValue.indexOf(WORDING[i][0]) >= 0) return NodeFilter.FILTER_ACCEPT;
+        }
+        return NodeFilter.FILTER_REJECT;
+      },
+    });
+    var hits = [];
+    while (walker.nextNode()) hits.push(walker.currentNode);
+    for (var j = 0; j < hits.length; j++) {
+      var v = hits[j].nodeValue;
+      for (var k = 0; k < WORDING.length; k++) {
+        if (v.indexOf(WORDING[k][0]) >= 0) v = v.split(WORDING[k][0]).join(WORDING[k][1]);
+      }
+      if (v !== hits[j].nodeValue) hits[j].nodeValue = v;
+    }
+  }
+
   function ensureMounted() {
     if (!document.body.contains(bar)) document.body.appendChild(bar);
     if (!document.body.contains(spacer)) document.body.appendChild(spacer);
@@ -825,6 +907,7 @@
     renameHeading();
     syncStep();
     renderSteps();
+    fixWording();
   }
 
   var mounting = false;
@@ -857,6 +940,9 @@
 
     keepInFlow();
     setInterval(keepInFlow, 900);
+
+    // 页面会自己重渲染，把改过的文案写回去，所以隔一会儿再抹一遍
+    setInterval(fixWording, 1500);
 
     adoptRunning();
   }

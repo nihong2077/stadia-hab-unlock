@@ -60,7 +60,7 @@ python flash/serve.py
 
 | 控件 | 作用 |
 |---|---|
-| **固件** 下拉 | 列出 `flash/firmware/` 里的 `.bin`，标出是原厂 Wi-Fi、蓝牙模式还是自定义 |
+| **固件** 下拉 | 列出 `flash/firmware/` 里的 `.bin`，标出是原厂 Wi-Fi、蓝牙固件还是自定义 |
 | **＋ 选择本地固件…** | 下拉最后一项，从磁盘任意位置挑一个 `.bin` / `.img`，不用先拷进目录 |
 | **语言** | 中文 / English |
 
@@ -78,7 +78,7 @@ SDP → flashloader → 擦写 → 复位，只是字节换成了你选的那份
 | 文件名包含 | 认作 | 说明 |
 |---|---|---|
 | `gotham` 或 `ota.` 开头 | 原厂 Wi-Fi 固件 | 官方 OTA，想回 Wi-Fi 模式就选它 |
-| `bruce` | 蓝牙模式固件 | 官方蓝牙模式更新 |
+| `bruce` | 蓝牙固件 | 官方蓝牙固件 |
 | 其他 | 自定义 | 你自己编译的镜像，照样能刷 |
 
 目录里的文件是**每次打开页面现读的**：丢一个进去，三秒内下拉框里就会出现，不用重启服务，
@@ -115,8 +115,9 @@ python flash/make_zh.py
 - **图标字体（Google Symbols）离线加载不到**，所以带图标的按钮只显示文字，
   `overlay.css` 里把会退化成 "schedule" 这类原文的图标位藏掉了。
 
-另外「刷写」那一步的标题，谷歌原文是「下载蓝牙模式更新」，跟我们在做的事对不上，
-`overlay.js` 会把它改成「刷入固件」。
+页面本来是「把蓝牙模式刷进手柄」，而这里刷的是任意固件，所以 `overlay.js` 把页面上所有
+「蓝牙模式」的说法统一换成「固件刷写」／「刷入固件」，标签页标题也改成「Stadia 固件刷写」。
+「刷写」那一步的标题同样从「下载蓝牙模式更新」改成「刷入固件」。
 
 ### 出问题了
 
@@ -207,7 +208,7 @@ from the same list; it runs the same flow and the fuse is untouched.
 
 `flash/firmware/`. Those `.bin` files are not committed (they are Google's). The file name
 decides how it is labelled: `gotham` / `ota.*` is the stock Wi-Fi firmware, `bruce` is the
-Bluetooth-mode update, anything else is treated as custom.
+Bluetooth firmware, anything else is treated as custom.
 
 The folder is re-read every time the page loads — drop a file in and it shows up in the list
 within three seconds, no restart and no reload. Only `.bin` / `.img` are listed.
@@ -245,8 +246,10 @@ Two rough edges, stated plainly:
 - **The Google Symbols icon font does not load offline**, so icon-only buttons show plain text;
   `overlay.css` hides the spots that would otherwise read "schedule" and the like.
 
-The "Flash" step's heading is Google's "Download Bluetooth mode update", which does not describe
-what we are doing; `overlay.js` rewrites it to "Flash firmware".
+The page was written for "flash Bluetooth mode into the controller", but here the image can be
+anything, so `overlay.js` replaces every "Bluetooth mode" on the page with "firmware flashing"
+and the tab title with "Stadia firmware flashing". The Flash step's heading becomes "Flash
+firmware" too.
 
 ### When it goes wrong
 
